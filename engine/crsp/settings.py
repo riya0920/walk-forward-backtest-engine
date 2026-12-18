@@ -32,6 +32,9 @@ NEW_STOCK_JUMP = 0.50        # fewer than JUMP_WINDOW_DAYS of history: flag abov
 # units (0.001 = 0.1 percentage point) of CRSP's DlyRet to count as matching.
 REBUILD_TOLERANCE = 0.001
 
+# ---- monthly universe (task 11) ---------------------------------------------
+UNIVERSE_SIZE = 500          # companies kept each month, largest first
+
 # ---- delisting returns when CRSP has none (task 8) --------------------------
 MISSING_DELIST_RETURN_DROPPED = -1.00   # also run at -0.30
 MISSING_DELIST_RETURN_MERGED = 0.00
