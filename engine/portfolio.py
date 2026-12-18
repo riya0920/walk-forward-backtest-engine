@@ -9,7 +9,10 @@ place a naive multi-asset backtest goes wrong:
   * Delisting is a cash event, not a missing row. When a held name delists, the
     position is closed at the delisting return -- -100% for a bankruptcy. The
     common bug is to drop the row, which silently converts a total loss into "no
-    position", and that single line is most of survivorship bias.
+    position", and that single line is most of survivorship bias. The freed
+    weight is cash (earning nothing) until the next rebalance, and the dead name
+    cannot be bought again on its delisting day. With CRSP data the return is
+    `delist_return_used` from engine/crsp/delisting.py.
   * Costs are charged on turnover, including the forced liquidation at delisting.
   * Participation-based slippage: the cost of trading scales with how much of a
     day's volume you are. A strategy that looks fine at $1m and dies at $100m is
@@ -125,7 +128,11 @@ def run_portfolio(universe: Universe, rank_fn, *, top_n: int = 10,
 
         # ---- rebalance -------------------------------------------------------
         if (i - lookback) % rebalance_every == 0:
-            eligible = universe.members_on(date)
+            # A name delisting today has just been settled to cash above; it is
+            # still a member today (its last day), but it can no longer be
+            # bought: there is nothing left to hold tomorrow.
+            eligible = [t for t in universe.members_on(date)
+                        if universe.delist_event(t, date)[0] is None]
             if restrict_to is not None:
                 eligible = [t for t in eligible if t in set(restrict_to)]
             hist = close.loc[idx[i - lookback]:date, eligible]
