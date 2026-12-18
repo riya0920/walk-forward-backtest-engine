@@ -1,0 +1,37 @@
+"""Every number chosen for the CRSP data section, and nothing else.
+
+Code elsewhere in `engine/crsp/` imports these. No threshold, date or default
+return is written inline anywhere else: change a value here and the whole data
+section follows. The CIZ code choices (which flag means what) are not numbers
+and live in `engine/crsp/codes.py`.
+"""
+
+# ---- sample window ----------------------------------------------------------
+START_DATE = "2000-01-01"
+# Latest date in this account's CIZ daily file (crsp.dsf_v2), checked on
+# 2026-12-17. The legacy crsp.dsf stops at 2024-12-31 and is no longer updated.
+END_DATE = "2025-12-31"
+
+# ---- duplicates (task 3) ----------------------------------------------------
+# Two rows for the same permno and date: keep the one whose price is within
+# this fraction of previous price x (1 + DlyRetx), the previous price first
+# adjusted for any split that day.
+DUPLICATE_PRICE_TOLERANCE = 0.005
+
+# ---- missing data (task 5) --------------------------------------------------
+MAX_GAP_DAYS = 10            # trading days a gap may last before the stock is frozen
+
+# ---- extreme jumps (task 6) -------------------------------------------------
+JUMP_MULTIPLE = 10           # flag if |ret| > JUMP_MULTIPLE x usual wobble ...
+JUMP_WINDOW_DAYS = 60        # ... the wobble being the std of the past 60 returns
+JUMP_MIN_MOVE = 0.20         # ... and |ret| is also above 20%
+NEW_STOCK_JUMP = 0.50        # fewer than JUMP_WINDOW_DAYS of history: flag above 50%
+
+# ---- splits and dividends (task 7) ------------------------------------------
+# Returns rebuilt from prices, splits and cash must be within this many return
+# units (0.001 = 0.1 percentage point) of CRSP's DlyRet to count as matching.
+REBUILD_TOLERANCE = 0.001
+
+# ---- delisting returns when CRSP has none (task 8) --------------------------
+MISSING_DELIST_RETURN_DROPPED = -1.00   # also run at -0.30
+MISSING_DELIST_RETURN_MERGED = 0.00
