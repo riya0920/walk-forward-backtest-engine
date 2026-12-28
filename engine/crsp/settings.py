@@ -35,6 +35,11 @@ REBUILD_TOLERANCE = 0.001
 # ---- monthly universe (task 11) ---------------------------------------------
 UNIVERSE_SIZE = 500          # companies kept each month, largest first
 
+# ---- poison test (task 12) --------------------------------------------------
+# Prices and returns from this date on are replaced with garbage; every output
+# known before it must come out identical.
+POISON_CUTOFF = "2015-01-01"
+
 # ---- delisting returns when CRSP has none (task 8) --------------------------
 MISSING_DELIST_RETURN_DROPPED = -1.00   # also run at -0.30
 MISSING_DELIST_RETURN_MERGED = 0.00
