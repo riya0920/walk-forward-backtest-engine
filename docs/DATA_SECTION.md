@@ -38,7 +38,8 @@ New (all inside the data section, under `engine/crsp/`):
 - `engine/crsp/gatekeeper.py`: the one object that holds the clean data and hands out copies cut off at "today", with tomorrow's `openprc` hidden until the clock moves (task 10)
 - `engine/crsp/universe_picker.py`: the monthly 500-company list, sized at the previous month end and grouped by `permco` (task 11)
 - `engine/crsp/poison.py`: the poison test harness: garbage after a cutoff, outputs before it must not change. Written to take any function, so it can later wrap the whole engine (task 12)
-- `engine/crsp/pipeline.py`: runs the steps in order (task 13)
+- `engine/crsp/pipeline.py`: runs the steps in order (tasks 12 and 13)
+- `engine/crsp/quality.py`: counts what each step found and runs the pass/fail checks (task 13)
 - `run_crsp_quality.py`: command-line entry point: pull, run, write the report (tasks 2, 12 and 13)
 - `tests/test_crsp_*.py`: one test file per task, on small hand-made tables only, so CI never needs WRDS
 - `requirements-crsp.txt`: `wrds`, kept out of `requirements.txt` so CI does not install it
