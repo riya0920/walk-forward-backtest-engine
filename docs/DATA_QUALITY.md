@@ -19,7 +19,7 @@ Counts only, no CRSP rows. Written by `run_crsp_quality.py`.
 | Every row has the name in force that day | 0 | pass |
 | Every month lists 500 companies | 0 | pass |
 | No company listed twice in a month | 0 | pass |
-| Poison test: nothing reads the future (cutoff 2025-07-01) | 0 | pass |
+| Poison test: nothing reads the future (cutoff 2025-07-01, data 2025 to 2025) | 0 | pass |
 
 ## Rows downloaded
 
@@ -104,7 +104,7 @@ Counts only, no CRSP rows. Written by `run_crsp_quality.py`.
 
 ## Notes
 
-- Only this year was loaded, so every stock counts as new until it has 60 returns (about the end of March). That inflates the new-stock jump count.
-- January has no universe list: it would need the December before.
+- Every stock counts as new until it has 60 returns, and the data starts in January 2025. That inflates the new-stock jump count until about the end of March 2025.
+- January 2025 has no universe list: it would need the December before.
 - A delisting whose kind is not known already has a CRSP return, so no default was needed. One without a return would have stopped the run.
 - Missing delisting returns were filled with -1.00 (dropped or shut down) or 0.00 (bought or merged).

@@ -20,6 +20,7 @@ from . import settings
 from .checks import KEY
 from .events import RebuildResult
 from .loader import DATA_DIR
+from .missing import trading_calendar
 from .pipeline import Cleaned, RawTables
 
 DATE = "dlycaldt"
@@ -75,10 +76,10 @@ def _altered_rows(raw: pd.DataFrame, kept: pd.DataFrame) -> int:
     return int((~after.isin(before)).sum())
 
 
-def build_report(raw: RawTables, cleaned: Cleaned, rebuild: RebuildResult,
-                 universe: pd.DataFrame, title: str,
-                 max_gap_days: int = settings.MAX_GAP_DAYS,
-                 universe_size: int = settings.UNIVERSE_SIZE) -> QualityReport:
+def count_cleaning(raw: RawTables, cleaned: Cleaned, rebuild: RebuildResult, title: str,
+                   max_gap_days: int = settings.MAX_GAP_DAYS) -> QualityReport:
+    """What the cleaning found. Every number is a count over whole stocks, so
+    the counts of separate batches of stocks can be added up."""
     d, jr = cleaned.data, cleaned.jump_review
     rep = QualityReport(title)
     reason = cleaned.duplicates["dup_reason"]
@@ -91,8 +92,7 @@ def build_report(raw: RawTables, cleaned: Cleaned, rebuild: RebuildResult,
         ("Rows downloaded", [
             ("daily", len(raw.daily)), ("names", len(raw.names)),
             ("delistings", len(raw.delist)), ("distributions", len(raw.dist)),
-            ("stocks (permno) in the daily file", raw.daily["permno"].nunique()),
-            ("trading days", raw.daily[DATE].nunique())]),
+            ("stocks (permno) in the daily file", raw.daily["permno"].nunique())]),
         ("Duplicates (task 3)", [
             ("exact repeats removed", int(reason.eq("exact_repeat").sum())),
             ("conflicting rows removed", int(reason.eq("conflict_rejected").sum())),
@@ -131,17 +131,10 @@ def build_report(raw: RawTables, cleaned: Cleaned, rebuild: RebuildResult,
              int((missing_ret & gone["delist_type"].eq("merged")).sum()))]),
         ("Names (task 9)", [
             ("stocks whose ticker changed", int(tickers.gt(1).sum()))]),
-        ("Monthly universe (task 11)", [
-            ("months built", universe["month"].nunique()),
-            ("companies listed, all months", len(universe))]),
     ]
 
     kept = d[~d["row_added"]]
     unaccounted = len(raw.daily) - len(kept) - len(cleaned.duplicates) - len(cleaned.review)
-    # the first month has no month before it, so it has no list
-    expected = pd.period_range(raw.daily[DATE].min(), raw.daily[DATE].max(), freq="M")[1:]
-    per_month = universe.groupby(pd.DatetimeIndex(universe["month"]).to_period("M")).size()
-    short = int((per_month.reindex(expected, fill_value=0) < universe_size).sum())
     # reindex, not map: with no delistings at all this must still be a date column
     ended = gone.groupby("permno")[DATE].min().reindex(d["permno"])
     later = d[DATE].to_numpy() > ended.to_numpy()
@@ -156,21 +149,59 @@ def build_report(raw: RawTables, cleaned: Cleaned, rebuild: RebuildResult,
         Check("Every delisting has a return to use", int(gone["delist_return_used"].isna().sum())),
         Check("No rows after a stock's delisting", int(later.sum())),
         Check("Every row has the name in force that day", int((~d["name_found"]).sum())),
-        Check(f"Every month lists {universe_size} companies", short),
-        Check("No company listed twice in a month",
-              int(universe.duplicated(["month", "permco"]).sum())),
     ]
     return rep
 
 
-def save_review_tables(cleaned: Cleaned, label: str, data_dir: Path = DATA_DIR) -> list[Path]:
-    """The rows behind the counts, for a human. Git-ignored: these are CRSP data."""
+def add_counts(total: QualityReport | None, part: QualityReport) -> QualityReport:
+    """Add one batch's counts to the running total."""
+    if total is None:
+        return part
+    total.sections = [(h, [(label, a + b) for (label, a), (_, b) in zip(rows, more)])
+                      for (h, rows), (_, more) in zip(total.sections, part.sections)]
+    total.checks = [Check(a.name, a.problems + b.problems, a.note)
+                    for a, b in zip(total.checks, part.checks)]
+    return total
+
+
+def add_universe(rep: QualityReport, universe: pd.DataFrame, calendar: pd.DatetimeIndex,
+                 universe_size: int = settings.UNIVERSE_SIZE) -> QualityReport:
+    """The parts that look across all stocks at once: trading days and the
+    monthly lists."""
+    # the first month has no month before it, so it has no list
+    expected = pd.period_range(calendar.min(), calendar.max(), freq="M")[1:]
+    per_month = universe.groupby(pd.DatetimeIndex(universe["month"]).to_period("M")).size()
+    short = int((per_month.reindex(expected, fill_value=0) < universe_size).sum())
+    rep.sections[0][1].append(("trading days", len(calendar)))
+    rep.sections.append(("Monthly universe (task 11)", [
+        ("months built", universe["month"].nunique()),
+        ("companies listed, all months", len(universe))]))
+    rep.checks += [
+        Check(f"Every month lists {universe_size} companies", short),
+        Check("No company listed twice in a month",
+              int(universe.duplicated(["month", "permco"]).sum()))]
+    return rep
+
+
+def build_report(raw: RawTables, cleaned: Cleaned, rebuild: RebuildResult,
+                 universe: pd.DataFrame, title: str,
+                 universe_size: int = settings.UNIVERSE_SIZE) -> QualityReport:
+    """The whole report at once, for data that fits in memory."""
+    return add_universe(count_cleaning(raw, cleaned, rebuild, title), universe,
+                        trading_calendar(raw.daily), universe_size)
+
+
+def save_review_tables(batches: list[Cleaned], label: str,
+                       data_dir: Path = DATA_DIR) -> list[Path]:
+    """The rows behind the counts, for a human, from one or more batches (only
+    their side tables are used). Git-ignored: these are CRSP data."""
     folder = Path(data_dir) / "review"
     folder.mkdir(parents=True, exist_ok=True)
     paths = []
-    for name, frame in (("jump_review", cleaned.jump_review),
-                        ("duplicates", cleaned.duplicates),
-                        ("duplicate_review", cleaned.review)):
+    for name, field_name in (("jump_review", "jump_review"), ("duplicates", "duplicates"),
+                             ("duplicate_review", "review")):
+        parts = [getattr(b, field_name) for b in batches]
+        frame = pd.concat([p for p in parts if len(p)] or parts[:1], ignore_index=True)
         path = folder / f"{name}_{label}.parquet"
         frame.to_parquet(path, index=False)
         paths.append(path)

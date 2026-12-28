@@ -37,8 +37,11 @@ import pandas as pd
 from . import codes, settings
 from .gatekeeper import Gatekeeper
 from .loader import DATA_DIR
+from .store import load_clean, stored_calendar
 
 DATE = "dlycaldt"
+NEEDED = ["permno", "permco", DATE, "dlyprc", "shrout", "dlydelflg", "day_missing", "frozen",
+          *codes.COMMON_SHARE_FIELDS]
 OUT_COLS = ["month", "permno", "permco", "company_size", "rank"]
 
 
@@ -100,8 +103,26 @@ def build_universe(data: pd.DataFrame, months=None,
     return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=OUT_COLS)
 
 
+def build_universe_from_store(store: Path, years,
+                              size: int = settings.UNIVERSE_SIZE) -> pd.DataFrame:
+    """The same lists from data cleaned by store.py. Only month-end days are ever
+    used, so only those are read, one year (and the December before) at a time."""
+    years = sorted(set(years))
+    calendar = stored_calendar(store, years)
+    month_ends = calendar.to_series().groupby(calendar.to_period("M")).max()
+    out = []
+    for y in years:
+        months = [m for m in month_ends.index if m.year == y and m - 1 in month_ends.index]
+        if not months:
+            continue
+        days = [month_ends[m - 1] for m in months]
+        data = load_clean(store, sorted({d.year for d in days}), columns=NEEDED, dates=days)
+        out.append(build_universe(data, months, size))
+    return pd.concat(out, ignore_index=True) if out else pd.DataFrame(columns=OUT_COLS)
+
+
 def save_universe(universe: pd.DataFrame, data_dir: Path = DATA_DIR) -> list[Path]:
-    """One parquet file per year under data/crsp/universe/ (git-ignored)."""
+    """One parquet file per year in `data_dir`/universe/ (git-ignored)."""
     folder = Path(data_dir) / "universe"
     folder.mkdir(parents=True, exist_ok=True)
     paths = []

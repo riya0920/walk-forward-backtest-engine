@@ -121,6 +121,6 @@ def test_the_report_holds_counts_only_and_rows_go_to_the_review_folder(tmp_path)
     text = rep.to_markdown()
     for secret in ("54321", "TICK", "COMPANY", "77.25", "6.725"):
         assert secret not in text
-    paths = save_review_tables(c, "2025", data_dir=tmp_path)
+    paths = save_review_tables([c], "2025", data_dir=tmp_path)
     assert {p.parent.name for p in paths} == {"review"}
     assert pd.read_parquet(paths[0])["permno"].tolist() == [54321]

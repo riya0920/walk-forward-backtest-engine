@@ -7,6 +7,9 @@ Steps, in order: duplicates (task 3), values (4), missing data (5), jump flags
 (6), delisting returns (8), names as of date (9). The events table and the
 return-rebuild check (task 7) are a check on the data, not a step in it; they
 run from `check_events`.
+
+This holds everything in memory, which is fine for a year or two. For the full
+history use store.py, which runs the same `clean` on a batch of stocks at a time.
 """
 from __future__ import annotations
 
@@ -46,11 +49,13 @@ def load_raw(years) -> RawTables:
                      delist=loader.load("delist", years), names=loader.load("names", years))
 
 
-def clean(raw: RawTables,
+def clean(raw: RawTables, calendar: pd.DatetimeIndex | None = None,
           dropped_default: float = settings.MISSING_DELIST_RETURN_DROPPED,
           merged_default: float = settings.MISSING_DELIST_RETURN_MERGED) -> Cleaned:
+    """`calendar` is every trading day; leave it out only when `raw` holds all
+    the stocks (cleaning a batch of them is done by store.py)."""
     dup = resolve_duplicates(raw.daily, raw.dist)
-    x = fill_missing(flag_values(dup.clean))
+    x = fill_missing(flag_values(dup.clean), calendar=calendar)
     jumps = flag_jumps(x, raw.dist)
     x = fill_delisting_returns(jumps.data, raw.delist, dropped_default=dropped_default,
                                merged_default=merged_default)
