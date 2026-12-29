@@ -45,6 +45,7 @@ New (all inside the data section, under `engine/crsp/`):
 - `tests/test_crsp_*.py`: one test file per task, on small hand-made tables only, so CI never needs WRDS
 - `requirements-crsp.txt`: `wrds`, kept out of `requirements.txt` so CI does not install it
 - `docs/DATA_QUALITY.md`: the report from task 13. It holds counts only, no CRSP rows.
+- `docs/DATA_QUALITY_ALL.md`: the same report for the full history, 2000 to 2025 (`python run_crsp_quality.py --all`).
 
 The new gatekeeper is separate from `engine/data.py`'s `PointInTimeView`. That one guards the existing single-instrument backtest, and it stays as it is.
 

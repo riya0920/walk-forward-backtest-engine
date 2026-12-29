@@ -3,14 +3,28 @@
 The events table has one row per permno and ex-date:
 
   permno, exdt
-  split_factor              product of (1 + DisFacPr) over that day's splits
-                            (DisType FRS); 1.0 on a day with no split. A 2:1
-                            split is 2.0: the holder has twice the shares.
+  split_factor              shares held afterwards per share held before:
+                            1 + the sum of DisFacPr over that day's splits
+                            (DisType FRS) and partial buybacks; 1.0 on a day
+                            with neither. A 2:1 split is 2.0: the holder has
+                            twice the shares.
   cash_dividend_per_share   sum of DisDivAmt over that day's cash payments
                             (DisType CD, SD, CG, ROC, CP), per share held the
-                            day before
+                            day before; a partial buyback counts only for the
+                            part of the share it bought
   security_payment          True when the day also pays in other securities
                             (DisType SP: spin-off, merger shares, rights)
+
+Same-day splits are ADDED, not multiplied, because each one is stated per share
+held before the day: stock dividends of 18.5% and 2.5% give 1.21 shares. Splits
+with different ex-dates do multiply.
+
+A partial buyback is a CP row with DisFacPr between -1 and 0: the company buys
+back that part of every share. At -0.3364 and $85, a holder keeps 0.6636 of a
+share and gets 0.3364 x $85 in cash.
+
+Both rules reproduce DlyRet on every such day in 2000-2025, but there are only
+three: two days with two stock dividends, and one partial buyback.
 
 DlyRet (`ret`) stays as it is. It is CRSP's total return: price change PLUS
 every distribution, already split-adjusted. It is the column to rank on.
@@ -58,16 +72,20 @@ def build_events(dist: pd.DataFrame) -> pd.DataFrame:
     split = d["distype"].isin(codes.SPLIT_DISTYPES)
     cash = d["distype"].isin(codes.CASH_DISTYPES)
     sec = d["distype"].isin(codes.SECURITY_PAYMENT_DISTYPES)
+    factor = d["disfacpr"].astype(float).fillna(0.0)
+    buyback = d["distype"].isin(codes.BUYBACK_DISTYPES) & factor.gt(-1.0) & factor.lt(0.0)
+    paid_on = (-factor).where(buyback, 1.0)      # the part of the share the cash is for
     d = pd.DataFrame({
         "permno": d["permno"], "exdt": d["exdt"],
-        "_mult": (1.0 + d["disfacpr"].astype(float).fillna(0.0)).where(split, 1.0),
-        "_cash": d["disdivamt"].astype(float).fillna(0.0).where(cash, 0.0),
+        "_factor": factor.where(split | buyback, 0.0),
+        "_cash": (d["disdivamt"].astype(float).fillna(0.0) * paid_on).where(cash, 0.0),
         "_sec": sec,
     })[split | cash | sec]
     out = (d.groupby(list(EVENT_KEY), as_index=False)
-           .agg(split_factor=("_mult", "prod"),
+           .agg(split_factor=("_factor", "sum"),
                 cash_dividend_per_share=("_cash", "sum"),
                 security_payment=("_sec", "any")))
+    out["split_factor"] += 1.0
     return assert_unique_keys(out, "events build (task 7)", keys=EVENT_KEY)
 
 

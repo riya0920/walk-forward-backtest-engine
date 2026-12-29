@@ -148,7 +148,9 @@ def count_cleaning(raw: RawTables, cleaned: Cleaned, rebuild: RebuildResult, tit
               f"tolerance {settings.REBUILD_TOLERANCE}"),
         Check("Every delisting has a return to use", int(gone["delist_return_used"].isna().sum())),
         Check("No rows after a stock's delisting", int(later.sum())),
-        Check("Every row has the name in force that day", int((~d["name_found"]).sum())),
+        # a delisting row is an event, not a trading day (as in tasks 4 and 5)
+        Check("Every row has the name in force that day",
+              int((~d["name_found"] & ~d["delisted"]).sum()), "delisting rows skipped"),
     ]
     return rep
 

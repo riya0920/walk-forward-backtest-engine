@@ -97,6 +97,17 @@ def test_an_impossible_return_and_an_unresolved_conflict_are_failures():
     assert "**FAIL**" in rep.to_markdown()
 
 
+def test_a_missing_name_fails_on_a_trading_day_but_not_on_the_delisting_row():
+    a, b = stock(1), stock(2).iloc[:12].copy()
+    b.loc[11, ["dlyprc", "dlyret", "dlyretx", "dlydelflg"]] = [0.0, 0.0, 0.0, "Y"]
+    raw = raw_with(a, b, delist=[(2, DAYS[11], "GLI")])
+    end = raw.names["secinfoenddt"]
+    raw.names["secinfoenddt"] = end.mask(raw.names.permno.eq(2), DAYS[10])
+    assert problems(report(raw)[0]) == {}                          # only the delisting row
+    raw.names["secinfoenddt"] = end.mask(raw.names.permno.eq(2), DAYS[9])
+    assert problems(report(raw)[0]) == {"Every row has the name in force that day": 1}
+
+
 def test_a_changed_or_lost_original_is_a_failure():
     raw = raw_with(stock(1), stock(2))
     c = clean(raw)

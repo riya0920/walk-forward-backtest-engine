@@ -34,6 +34,10 @@ SPLIT_DISTYPES = frozenset({"FRS"})
 #   ROC Return of Capital      CP  Cash Payment (merger or liquidation)
 CASH_DISTYPES = frozenset({"CD", "SD", "CG", "ROC", "CP"})
 
+# A CP row whose DisFacPr is between -1 and 0 bought back only that part of each
+# share, so its cash counts only for that part (task 7).
+BUYBACK_DISTYPES = frozenset({"CP"})
+
 # Paid in other securities (spin-off, merger shares, rights). Their value is
 # not in this data, so a return on such a day cannot be rebuilt from prices
 # and cash: the task 7 check lists those days as 'cant_rebuild'.

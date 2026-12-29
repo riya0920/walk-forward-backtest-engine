@@ -48,11 +48,39 @@ def test_events_table_one_row_per_stock_and_day():
     assert list(ev.columns[:4]) == ["permno", "exdt", "split_factor",
                                     "cash_dividend_per_share"]
     a = ev[ev.permno == 1].iloc[0]
-    assert a.split_factor == pytest.approx(3.0) and a.cash_dividend_per_share == pytest.approx(1.25)
+    assert a.split_factor == pytest.approx(2.5) and a.cash_dividend_per_share == pytest.approx(1.25)
     b = ev[(ev.permno == 2) & (ev.exdt == D[4])].iloc[0]
     assert b.split_factor == 1.0 and not b.security_payment
     assert ev[(ev.permno == 2) & (ev.exdt == D[5])].iloc[0].security_payment
     assert 3 not in ev.permno.tolist()
+
+
+def test_same_day_splits_are_added():
+    # stock dividends of 18.5% and 2.5%: 1.21 shares, not 1.185 x 1.025
+    ev = build_events(dist((1, D[1], "FRS", 0.185, np.nan), (1, D[1], "FRS", 0.025, np.nan)))
+    assert ev.split_factor.iloc[0] == pytest.approx(1.21)
+    assert check_return_rebuild(daily([100, 100], [np.nan, 0.21]), ev).passed()
+
+
+def test_splits_with_different_ex_dates_still_multiply():
+    # Saturday and Sunday ex-dates both land on Monday: 2 x 1.5 = 3 shares
+    ev = build_events(dist((1, pd.Timestamp("2025-06-07"), "FRS", 1.0, np.nan),
+                           (1, pd.Timestamp("2025-06-08"), "FRS", 0.5, np.nan)))
+    assert check_return_rebuild(daily([90, 30], [np.nan, 0.0], start=4), ev).passed()
+
+
+def test_partial_buyback_pays_only_for_the_part_bought():
+    # a quarter of each share bought at 120: 0.75 x 100 + 0.25 x 120 = 105
+    ev = build_events(dist((1, D[1], "CP", -0.25, 120.0)))
+    assert ev.split_factor.iloc[0] == pytest.approx(0.75)
+    assert ev.cash_dividend_per_share.iloc[0] == pytest.approx(30.0)
+    assert check_return_rebuild(daily([100, 100], [np.nan, 0.05]), ev).passed()
+
+
+def test_a_cash_payment_for_the_whole_share_is_not_a_partial_buyback():
+    ev = build_events(dist((1, D[1], "CP", -1.0, 120.0), (2, D[1], "CP", 0.3, 24.0)))
+    assert ev.split_factor.tolist() == [1.0, 1.0]
+    assert ev.cash_dividend_per_share.tolist() == [120.0, 24.0]
 
 
 def test_every_cash_type_counts():
