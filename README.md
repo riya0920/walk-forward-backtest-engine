@@ -6,7 +6,7 @@ deflated Sharpe**, **White's Reality Check and Hansen's SPA** on a stationary
 bootstrap, a **risk model** (name/sector/gross/net limits, sector neutrality,
 per-name borrow costs), **multi-day execution scheduling**, a **per-fill
 blotter and tearsheet**, and an **independent cross-check against vectorbt**
-that found two defects in this engine. **56 tests.**
+that found two defects in this engine. **281 tests.**
 
 **There is no strategy claim in this repo.** The strategies are test cargo. The
 default series is a synthetic random walk with no signal in it by construction --
@@ -23,7 +23,7 @@ python run_reality_check.py    # White's Reality Check + Hansen's SPA
 python run_vectorbt_check.py   # cross-check the arithmetic against vectorbt
 python run_risk_execution.py   # limits, neutrality, borrow, multi-day schedule
 python run_tearsheet.py        # docs/TEARSHEET.md + data/blotter.csv
-python -m pytest tests -q      # 56 tests
+python -m pytest tests -q      # 281 tests
 ```
 
 ## What is built
@@ -58,7 +58,7 @@ python -m pytest tests -q      # 56 tests
 - [docs/BIAS_AUDIT.md](docs/BIAS_AUDIT.md): one row per bias, including the two
   rows that say **NOT DEFENDED**.
 
-## Two bugs this build actually caught
+## Three bugs this build actually caught
 
 1. **Costs were charged to equity but left out of the return series**, so Sharpe
    was identical at 0bps and 20bps while total return fell: every risk-adjusted
@@ -69,6 +69,14 @@ python -m pytest tests -q      # 56 tests
    turning search noise into a "significant" result. Fixed; the verdict flipped
    to *indistinguishable from search noise*, which is the correct answer on a
    random walk.
+
+3. **The portfolio engine threw away every overnight move.** It counted each day
+   from open to close only. On generated prices that is nearly invisible. On real
+   ones, $1 spread equally over the 500 largest US companies from 2000 to 2025
+   came to $1.52 instead of $10.22, before costs. The single-stock engine had the
+   same bug and was fixed first. Holdings now carry the night, drift between
+   rebalances, and pay the cost of leaving a delisted name. The survivorship and
+   capacity numbers below are from the fixed engine.
 
 ## Survivorship, measured (`python run_survivorship.py`)
 
@@ -82,12 +90,12 @@ Same strategy, same dates, same engine, run twice:
 
 | run | Sharpe | total return | max drawdown | delist hits |
 |---|---|---|---|---|
-| momentum (as it was) | 0.59 | 29.3% | −13.2% | 1 |
-| momentum (survivors only) | 0.88 | 47.9% | −8.4% | 0 |
-| reversal (as it was) | 0.07 | 1.0% | −25.0% | 6 |
-| reversal (survivors only) | 0.71 | 38.3% | −9.7% | 0 |
+| momentum (as it was) | 0.43 | 18.9% | −11.8% | 1 |
+| momentum (survivors only) | 0.70 | 34.0% | −8.2% | 0 |
+| reversal (as it was) | 0.00 | −3.8% | −25.6% | 6 |
+| reversal (survivors only) | 0.61 | 29.6% | −9.8% | 0 |
 
-Reversal inflates by **+0.64 Sharpe and +37.4% return**, far more than momentum,
+Reversal inflates by **+0.60 Sharpe and +33.3% return**, far more than momentum,
 because a mean-reversion strategy buys exactly the names that are falling, which
 is exactly the population that dies. Note the drawdown column: survivorship
 flatters *risk* more than it flatters return, and risk is what position size is
@@ -96,10 +104,10 @@ set from.
 ## Capacity
 
 Participation-based impact (`total_bps = 3 + 120·√participation`) replaces the
-fixed-bps model. The edge crosses zero between $1m and $10m of AUM. Past $50m the
+fixed-bps model. The edge crosses zero between $5m and $10m of AUM. Past $50m the
 table prints **impact model SATURATED**: one rebalance leg is the entire day's
-volume, so the model stops growing and every larger AUM reports the same number.
-The honest statement there is not "Sharpe −0.90", it is "this trade cannot be
+volume, so the model stops growing and every larger AUM reports nearly the same number.
+The honest statement there is not "Sharpe −1.1", it is "this trade cannot be
 executed in a day". Saying so properly needs multi-day execution scheduling,
 which `engine/execution.py` now provides; see *The capacity table's missing
 row* below for the number that replaces the SATURATED label.
@@ -175,7 +183,7 @@ and is not an answer. `run_risk_execution.py` gives the answer:
 | $500m | $50m | 50 | OK |
 | $1bn | $100m | **100** | does not fit |
 
-At $1bn the statement is not "Sharpe −0.90", it is that one rebalance leg needs
+At $1bn the statement is not "Sharpe −1.1", it is that one rebalance leg needs
 100 trading days at a 20% participation cap, longer than the strategy's own
 holding period, so the position can never finish being built.
 

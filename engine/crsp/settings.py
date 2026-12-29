@@ -20,6 +20,7 @@ DUPLICATE_PRICE_TOLERANCE = 0.005
 
 # ---- missing data (task 5) --------------------------------------------------
 MAX_GAP_DAYS = 10            # trading days a gap may last before the stock is frozen
+                             # (and a holding in it is closed, in the backtest)
 
 # ---- extreme jumps (task 6) -------------------------------------------------
 JUMP_MULTIPLE = 10           # flag if |ret| > JUMP_MULTIPLE x usual wobble ...
@@ -43,3 +44,18 @@ POISON_CUTOFF = "2015-01-01"
 # ---- delisting returns when CRSP has none (task 8) --------------------------
 MISSING_DELIST_RETURN_DROPPED = -1.00   # also run at -0.30
 MISSING_DELIST_RETURN_MERGED = 0.00
+
+# ---- backtest (docs/CRSP_BACKTEST_PLAN.md) -----------------------------------
+LAST_OPEN_YEAR = 2017                    # results after this year stay unopened until the end
+ACCOUNT_USD = 10_000_000.0
+HOLD_NAMES = 50                          # per side
+MOMENTUM_MONTHS = (3, 6, 9, 12)          # versions; each skips the latest month
+MOMENTUM_SKIP_MONTHS = 1
+REVERSAL_DAYS = (5, 10, 21)              # versions
+REVERSAL_SIDE_WEIGHT = 0.50              # $5m long and $5m short on a $10m account
+WAIT_MONTHS = 3                          # momentum rule 2: wait this long off the list
+BORROW_ANNUAL = 0.005                    # fee on the amount shorted
+VOLUME_WINDOW_DAYS = 60
+FIRST_TRADE_MONTH = "2001-02"            # 12-month momentum needs a year of prices first
+TRAIN_MONTHS, VALIDATE_MONTHS, SKIP_MONTHS, TEST_MONTHS = 36, 12, 1, 2
+FINALISTS = 2                            # versions that go from training to validation

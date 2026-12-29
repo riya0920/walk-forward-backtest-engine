@@ -87,7 +87,7 @@ def main() -> None:
         r = run_portfolio(uni, momentum_rank, costs=cost)
         # Participation is capped at 100% of a day's volume, so past the AUM
         # where one rebalance leg IS the whole day, the impact term stops
-        # growing and every larger AUM prints an identical number.
+        # growing and every larger AUM prints nearly the same number.
         leg_notional = aum / 10        # top_n = 10, so one name is ~10% of book
         note = "impact model SATURATED" if leg_notional >= cost.daily_volume_usd else ""
         if prev_sharpe is not None and prev_sharpe > 0 >= r.sharpe() and crossover is None:
@@ -100,8 +100,8 @@ def main() -> None:
         print("\nCapacity: the edge crosses zero at about ${:,.0f}.".format(crossover))
     print("\nRead the SATURATED rows as a model limit, not a result. Once one")
     print("rebalance leg is the entire day's volume the impact term stops growing,")
-    print("so every larger AUM reports the same Sharpe. The honest statement at")
-    print("that size is not 'Sharpe -0.90' -- it is 'this trade cannot be executed")
+    print("so every larger AUM reports nearly the same Sharpe. The honest statement at")
+    print("that size is not a Sharpe ratio -- it is 'this trade cannot be executed")
     print("in a day'. Saying so properly needs multi-day execution scheduling,")
     print("which this engine does not have.")
     print("\nA strategy quoted without an AUM is a strategy nobody has sized.")

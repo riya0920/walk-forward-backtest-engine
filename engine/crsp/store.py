@@ -153,9 +153,9 @@ def build_store(years, data_dir: Path = DATA_DIR, batch_rows: int = BATCH_ROWS,
     return final
 
 
-def load_clean(store: Path, years, columns=None, dates=None) -> pd.DataFrame:
+def load_clean(store: Path, years, columns=None, dates=None, permnos=None) -> pd.DataFrame:
     """Cleaned rows for `years`, sorted by permno and date. Ask only for the
-    columns and dates needed: a whole year with every column is over 2 GB."""
+    columns, dates and stocks needed: a whole year with every column is over 2 GB."""
     store = Path(store)
     if not (store / "store.json").exists():
         raise StoreError(f"no complete cleaned data in {store}: run build_store first")
@@ -167,8 +167,9 @@ def load_clean(store: Path, years, columns=None, dates=None) -> pd.DataFrame:
     outside = sorted(set(years) - set(meta["years"]))
     if outside:
         raise StoreError(f"{store} does not cover {outside}")
-    filters = None if dates is None else [(DATE, "in", list(pd.DatetimeIndex(dates)))]
-    parts = [pd.read_parquet(f, columns=columns, filters=filters)
+    filters = ([] if dates is None else [(DATE, "in", list(pd.DatetimeIndex(dates)))])
+    filters += [] if permnos is None else [("permno", "in", [int(p) for p in permnos])]
+    parts = [pd.read_parquet(f, columns=columns, filters=filters or None)
              for y in sorted(set(years)) for f in sorted((store / str(y)).glob("part_*.parquet"))]
     full = [p for p in parts if len(p)] or parts[:1]
     return pd.concat(full, ignore_index=True).sort_values(["permno", DATE], ignore_index=True)

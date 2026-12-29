@@ -3,7 +3,7 @@
 `run_survivorship.py` prints `impact model SATURATED` once a single rebalance leg
 reaches an entire day's volume. That is honest but it is not an answer: the
 square-root impact model stops growing there, so every larger AUM reports the
-same Sharpe, and the true statement is not "Sharpe -0.90" but "this trade cannot
+same Sharpe, and the true statement is not "Sharpe -1.1" but "this trade cannot
 be done in a day".
 
 Which raises the question the table dodges: then how many days DOES it take, and
