@@ -1,4 +1,4 @@
-"""Two checks on the CRSP results, on the test months up to 2017.
+"""Checks on the CRSP results, on the test months up to 2017.
 
     python run_crsp_checks.py
 
@@ -8,6 +8,11 @@
    settings and the monthly lists of 500 stocks.
 2. Skill or luck. Each strategy's daily lead over its benchmark is replayed
    DRAWS times in a world where the average lead is zero.
+3. The same question asked in the usual ways: the t-stat, White's Reality Check
+   and the deflated Sharpe ratio. The last two count every version tried.
+4. Known patterns: how much of each result comes from the market, small
+   companies, cheap companies and momentum, and what is left over. Needs
+   python -m engine.crsp.factors, once.
 
 2018-2025 is not read. Writes docs/CRSP_CHECKS.md, summary numbers only.
 """
@@ -20,7 +25,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from engine.crsp import codes, settings
+from engine.crsp import codes, factors, settings
+from engine.multiple_testing import deflated_sharpe_ratio
+from engine.reality_check import hansens_spa, whites_reality_check
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data" / "crsp"
@@ -160,11 +167,16 @@ def engine() -> dict:
     from engine.crsp.market import load_market
     market = load_market()
     past = Past(market)
-    mom, rev = (wf.walk_forward(market, v, past=past) for v in (momentum_versions(), reversal_versions()))
+    mom, wait, rev = (wf.walk_forward(market, v, past=past) for v in (
+        momentum_versions(), momentum_versions(settings.WAIT_MONTHS), reversal_versions()))
     span = rev.choices.test_from.iloc[0], rev.choices.test_to.iloc[-1]
     chosen = {m: int(r.chosen.split()[0]) for r in rev.choices.itertuples() for m in (r.test_from, r.test_to)}
     days = rev.test.returns.index
+    tried = {f"{name}, {k}": r.reindex(days) for name, run in
+             (("momentum", mom), ("momentum waiting", wait), ("mean reversion", rev))
+             for k, r in run.version_returns.items()}
     return {"momentum": mom.test.returns, "reversal": rev.test.returns, "chosen": chosen,
+            "tried": pd.DataFrame(tried),
             "spy": wf.buy_and_hold_spy(market, *span).returns, "bills": market.cash_rate.reindex(days)}
 
 
@@ -193,11 +205,63 @@ def luck(returns: pd.Series, benchmark: pd.Series, **kw) -> dict:
             "needed": yearly(np.quantile(world, 0.95))}
 
 
+# ---- 3. the usual tests ------------------------------------------------------------------
+
+def t_stat(lead: pd.Series) -> float:
+    """The average daily lead over its standard error."""
+    return float(lead.mean() / (lead.std() / np.sqrt(len(lead))))
+
+
+def reality_check(versions: pd.DataFrame, benchmark: pd.Series) -> dict:
+    """Could chance make the best of all these versions look this good?"""
+    lead = versions.sub(benchmark, axis=0)
+    kw = dict(n_boot=DRAWS, block_len=BLOCK_DAYS, seed=SEED)
+    white, spa = whites_reality_check(lead.to_numpy(), **kw), hansens_spa(lead.to_numpy(), **kw)
+    return {"best": lead.columns[white["best_index"]], "lead": white["best_mean_outperformance"] * 252,
+            "luck": white["p_value"], "spa": spa["p_value"], "count": lead.shape[1]}
+
+
+def deflated(versions: pd.DataFrame, bills: pd.Series) -> dict:
+    """The best Sharpe ratio among all versions, against the best that chance would give."""
+    extra = versions.sub(bills, axis=0)
+    best = (extra.mean() / extra.std()).idxmax()
+    d = deflated_sharpe_ratio(extra[best].to_numpy(), extra.shape[1])
+    return {"best": best, "sharpe": d["sr_annualised"], "chance": d["benchmark_sr_per_period"] * 252 ** 0.5,
+            "score": d["dsr"], "count": extra.shape[1]}
+
+
+# ---- 4. known patterns ---------------------------------------------------------------------
+
+def explain(extra: pd.Series, patterns: pd.DataFrame, lags: int = BLOCK_DAYS) -> dict:
+    """Least squares: extra return = what is left over + amount x each pattern.
+    `careful_t` allows for days that depend on the `lags` days before (Newey and West)."""
+    x = np.column_stack([np.ones(len(patterns)), patterns.to_numpy(float)])
+    y = extra.to_numpy(float)
+    inverse = np.linalg.inv(x.T @ x)
+    amounts = inverse @ x.T @ y
+    missed = y - x @ amounts
+    plain = np.sqrt(np.diag(inverse) * (missed @ missed) / (len(y) - x.shape[1]))
+    pull = x * missed[:, None]
+    middle = pull.T @ pull
+    for k in range(1, lags + 1):
+        near = pull[k:].T @ pull[:-k]
+        middle += (1 - k / (lags + 1)) * (near + near.T)
+    careful = np.sqrt(np.diag(inverse @ middle @ inverse))
+    return {"left": amounts[0] * 252, "t": amounts[0] / plain[0], "careful_t": amounts[0] / careful[0],
+            "amounts": dict(zip(patterns.columns, amounts[1:])),
+            "amount_t": dict(zip(patterns.columns, amounts[1:] / careful[1:])),
+            "share": 1 - missed.var() / y.var(), "total": y.mean() * 252}
+
+
 def main() -> int:
     t0 = time.time()
     with ProcessPoolExecutor(2) as pool:
         jobs = pool.submit(engine), pool.submit(rebuild)
         e, r = (j.result() for j in jobs)
+        tried, reversals = e["tried"], e["tried"].filter(like="mean reversion")
+        checks = [pool.submit(reality_check, tried, e["spy"]),
+                  pool.submit(reality_check, reversals, e["bills"])]
+        checks = [c.result() for c in checks]
     a, b = e["reversal"], r["returns"]
     assert a.index.equals(b.index)
     grew = lambda x: settings.ACCOUNT_USD * float((1 + x).prod())
@@ -211,8 +275,30 @@ def main() -> int:
     for name, x, y in rows:
         k = luck(x, y)
         table.append(f"| {name} | {k['lead']:+.1%} | {k['luck']:.0%} | {k['low']:+.1%} to {k['high']:+.1%} | {k['needed']:+.1%} |")
+    usual = ["| t-stat | against the S&P 500 | against Treasury bills |", "|---|---:|---:|"]
+    for name, x in (("Momentum", e["momentum"]), ("Mean reversion", a)):
+        usual.append(f"| {name} | {t_stat(x - e['spy']):.2f} | {t_stat(x - e['bills']):.2f} |")
+    usual += ["", "Above 2 is the usual line.", "",
+              "| Reality Check | best version | its lead a year | chance does this well | Hansen's version |",
+              "|---|---|---:|---:|---:|"]
+    for name, c in zip(("against the S&P 500", "against Treasury bills"), checks):
+        usual.append(f"| {c['count']} versions {name} | {c['best']} | {c['lead']:+.1%} | {c['luck']:.0%} | {c['spa']:.0%} |")
+    d = deflated(tried, e["bills"])
+    usual += ["", f"Deflated Sharpe: the best of {d['count']} versions is {d['best']}, Sharpe {d['sharpe']:.2f}. "
+              f"Chance alone would give a best of about {d['chance']:.2f}. Score {d['score']:.0%}; 95% is the usual line."]
+    known = factors.load(a.index)
+    parts = [(n, explain(x - e["bills"], known)) for n, x in (
+        ("Momentum", e["momentum"]), ("Mean reversion", a), ("Mean reversion with no trading costs", r["no_costs"]))]
+    pattern = ["| | " + " | ".join(known.columns) + " | share of ups and downs explained |", "|---|" + "---:|" * 5]
+    pattern += [f"| {n} | " + " | ".join(f"{k['amounts'][c]:.2f} (t {k['amount_t'][c]:.1f})" for c in known.columns)
+                + f" | {k['share']:.0%} |" for n, k in parts]
+    pattern += ["", "| | above Treasury bills, a year | left over, a year | t-stat | careful t-stat |", "|---|---:|---:|---:|---:|"]
+    pattern += [f"| {n} | {k['total']:+.1%} | {k['left']:+.1%} | {k['t']:.2f} | {k['careful_t']:.2f} |" for n, k in parts]
+    pattern += ["", "An amount of 1.00 moves one for one with that pattern. Left over is what the four patterns do not "
+                "explain; a t-stat above 2 would suggest something new. Simple averages, not compounded. The careful "
+                f"t-stat allows for days that depend on the {BLOCK_DAYS} before (Newey-West)."]
     text = "\n".join([
-        f"# Two checks on the CRSP results, {a.index[0]:%Y-%m} to {a.index[-1]:%Y-%m}", "",
+        f"# Checks on the CRSP results, {a.index[0]:%Y-%m} to {a.index[-1]:%Y-%m}", "",
         "Written by `run_crsp_checks.py`. 2018-2025 has not been opened.", "",
         "## 1. Mean reversion, worked out a second way", "",
         "| | engine | second calculation |", "|---|---:|---:|",
@@ -225,11 +311,11 @@ def main() -> int:
         "where the average lead is zero. Under 5% in the second column would be hard to put down to luck. "
         f"The range holds 95% of the replays. With no costs, $10m became ${grew(r['no_costs']):,.0f}.", "",
         "The last row is borderline: 5% with 60-day blocks, 8% with 120-day blocks, "
-        "and 16% without 2008 and 2009 (checked 2026-12-29).", ""])
+        "and 16% without 2008 and 2009 (checked 2026-12-29).", "",
+        "## 3. The usual tests", "", *usual, "",
+        "## 4. Known patterns", "", *pattern, ""])
     (ROOT / "docs" / "CRSP_CHECKS.md").write_text(text, encoding="utf-8")
     print(text, f"\n[{time.time() - t0:.0f}s]")
-    d = (a - b).abs()
-    print(d[d > 1e-9].head(8), int((d > 1e-9).sum()))
     return 0
 
 

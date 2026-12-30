@@ -207,3 +207,26 @@ def test_locked_years_are_not_read(monkeypatch, tmp_path):
     read.clear()
     assert mk.load_market(final_exam=True, data_dir=tmp_path).calendar.max().year == 2018
     assert max(read) == 2025
+
+
+def test_a_later_start_is_a_fresh_account_with_the_same_choices(small):
+    m = make()
+    whole = wf.walk_forward(m, versions())
+    late = wf.walk_forward(m, versions(), first_test="2004-02")
+    assert late.choices.test_from.iloc[0] == "2004-02"
+    same = whole.choices[whole.choices.test_from >= "2004-02"].reset_index(drop=True)
+    pd.testing.assert_frame_equal(late.choices, same)
+    # a new account: its value is only what these months made, after buying everything again
+    assert (1 + late.test.returns).prod() == pytest.approx(late.test.equity.iloc[-1])
+    assert late.test.returns.index[0] == m.calendar[m.calendar >= "2004-02-01"][0]
+    assert len(late.test.returns) < len(whole.test.returns)
+
+
+def test_the_final_exam_runs_only_once(monkeypatch, tmp_path):
+    import run_crsp_backtest as run
+    monkeypatch.setattr(run, "DOCS", tmp_path)
+    monkeypatch.setattr(run, "load_market", lambda **kw: pytest.fail("data was read"))
+    (tmp_path / "CRSP_FINAL_EXAM.md").write_text("done")
+    for args in (["--final-exam"], ["--rehearse", "2018"], ["--final-exam", "--rehearse", "2014"]):
+        with pytest.raises(SystemExit):
+            run.main(args)

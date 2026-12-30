@@ -49,6 +49,19 @@ and 2011-2012. Only turnover and cost were looked at, not strategy returns.
 |---|---|---|---|
 | 2026-12-29 | Momentum: sell at once, or wait 3 months, when a stock leaves the top 500? | Sell at once | Both were run, as planned: $28.6m against $24.6m. Luck alone gives a gap that big about 47% of the time (5,000 block resamples, average block 20 days), so the results do not prove either is better. Chosen because it is the simpler rule. |
 | 2026-12-29 | A stock we hold stops trading and has no price | Give up after 10 trading days in a row with no price: close it at the last known price, for the usual trading cost | A mean reversion bet on Washington Mutual was stuck from 2008 to 2015. It moved the final result by about $5,000. |
+| 2026-12-29 | Which known patterns are the results compared with? | The market, small companies, cheap companies and momentum | Asks whether our momentum is only the momentum already known. |
+| 2026-12-29 | Change a strategy before 2018-2025 is opened? | No. Both strategies are final as they are | Decided before anything from 2018-2025 was seen. |
+| 2026-12-29 | How much money does each strategy start 2018-2025 with? | A fresh $10 million each, in January 2018 | 2018-2025 gets its own result, not mixed with the years already seen. Versions are still chosen by the same walk-forward. |
+| 2026-12-29 | Run a separate test with pretend money on new prices? | No | The backtest already uses a pretend $10 million. |
+
+## Why each strategy should make money
+
+Written on 2026-12-29, after the results up to 2017 were seen and before 2018-2025
+was opened.
+
+- **Momentum:** people react slowly. Good news takes time to reach the price.
+- **Mean reversion:** people overreact. Bad news makes them sell too much, the price
+  falls too far, and then it recovers.
 
 ## What follows from those answers
 

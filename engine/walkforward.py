@@ -97,9 +97,13 @@ class WalkForward:
 
 
 def walk_forward(market: Market, versions: list, last_month=None,
-                 past: Past | None = None) -> WalkForward:
+                 past: Past | None = None, first_test=None) -> WalkForward:
+    """`first_test`: leave out the windows that test earlier months. The account
+    then starts with ACCOUNT_USD in that month; versions are chosen as before."""
     past = past or Past(market)
     plan = windows(last_month or past.month[-1])
+    if first_test is not None:
+        plan = [w for w in plan if w.test[0] >= pd.Period(first_test, "M")]
     if not plan:
         raise ValueError("not enough months for one window")
     alone = {v.label: in_months(
