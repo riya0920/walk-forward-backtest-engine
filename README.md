@@ -11,6 +11,8 @@ about the same as Treasury bills.
 
 ## Results
 
+![Line charts of what $10 million became in 2005 to 2017 and 2018 to 2025. Momentum and the S&P 500 end close together in both, and mean reversion ends level with Treasury bills.](docs/charts/growth.png)
+
 Every strategy starts with a pretend $10 million and pays trading costs. I kept
 2018 to 2025 closed until the rules were final, then ran those years once:
 
@@ -71,6 +73,8 @@ trains on 36 months, checks the best two on the next 12, skips a month, then
 trades the winner for 2 months. Then everything moves up by 2 months and starts
 again. Only those 2-month test periods count in the results.
 
+![Timeline of the first five rounds. Each trains on 36 months, validates on 12, skips one and tests on 2, then moves forward 2 months.](docs/charts/walk_forward.png)
+
 ## Was it luck?
 
 I took each strategy's daily lead over the S&P 500, removed the average so there
@@ -78,6 +82,8 @@ was no real advantage left, and shuffled the days 5,000 times. Then I counted ho
 often the shuffled version did as well as the real one. Below 5% would have been
 interesting. Momentum came out at 52% for 2005 to 2017 and 40% for 2018 to 2025.
 Mean reversion, compared with Treasury bills, was 48% and 49%.
+
+![Histogram of 5,000 results made by chance. 40% of them are as good as momentum's real lead of 1.5% a year, or better.](docs/charts/luck.png)
 
 I also ran White's Reality Check on all 11 versions I tried up to 2017 (77%), a
 deflated Sharpe ratio, and a comparison with known patterns like company size and
@@ -119,7 +125,8 @@ python run_crsp_backtest.py
 python run_crsp_checks.py
 ```
 
-The last two write the 2005 to 2017 results and the luck checks.
+The last two write the 2005 to 2017 results and the luck checks. The charts come
+from `run_crsp_charts.py`, which also needs `pip install matplotlib`.
 
 ## Files
 
