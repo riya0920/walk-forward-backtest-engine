@@ -55,9 +55,10 @@ def in_months(series: pd.Series, span) -> pd.Series:
 
 
 def trade(market: Market, past: Past, version_for, first_month, last_month=None,
-          ignore_jumps: bool = False) -> PortfolioResult:
+          ignore_jumps: bool = False, on_close=None) -> PortfolioResult:
     """One account of ACCOUNT_USD, opened at the first open of `first_month`.
-    `version_for(month)` is the version whose decisions trade in that month."""
+    `version_for(month)` is the version whose decisions trade in that month.
+    `on_close(date, weights)`: see engine/portfolio.py."""
     first = pd.Period(first_month, "M")
     last = past.month[-1] if last_month is None else pd.Period(last_month, "M")
     days = np.flatnonzero((past.month >= first - 1) & (past.month <= last))
@@ -85,7 +86,8 @@ def trade(market: Market, past: Past, version_for, first_month, last_month=None,
         costs=ParticipationCost(portfolio_usd=settings.ACCOUNT_USD, grows_with_account=True),
         cash_rate=market.cash_rate.iloc[cut], borrow_annual=settings.BORROW_ANNUAL,
         postpone_missing=True, give_up_after=settings.MAX_GAP_DAYS,
-        ignore_moves=market.jump.iloc[cut] if ignore_jumps else None)
+        ignore_moves=market.jump.iloc[cut] if ignore_jumps else None,
+        on_close=None if on_close is None else lambda i, w: on_close(market.calendar[lo + i], w))
 
 
 @dataclass

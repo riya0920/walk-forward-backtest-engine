@@ -99,6 +99,7 @@ class PortfolioResult:
     borrow_paid: float = 0.0
     interest_earned: float = 0.0
     postponed: int = 0                  # trades moved to a later day for want of a price
+    daily_costs: pd.Series | None = None    # trading costs of each day, share of the account
     given_up: int = 0                   # holdings closed because the price stopped
     meta: dict = field(default_factory=dict)
 
@@ -170,7 +171,7 @@ def simulate(close: pd.DataFrame, open_: pd.DataFrame, ret: pd.DataFrame, decide
              volume_usd: pd.DataFrame | None = None, cash_rate: pd.Series | None = None,
              borrow_annual: float = 0.0, postpone_missing: bool = False,
              give_up_after: int | None = None,
-             ignore_moves: pd.DataFrame | None = None) -> PortfolioResult:
+             ignore_moves: pd.DataFrame | None = None, on_close=None) -> PortfolioResult:
     """The day-by-day account. All frames are dates x names.
 
     `decide(i, held) -> {name: weight} or None`, called at the close of day i with
@@ -189,6 +190,8 @@ def simulate(close: pd.DataFrame, open_: pd.DataFrame, ret: pd.DataFrame, decide
                         trading cost. The same count as `frozen` in
                         engine/crsp/missing.py. None: it is held until it trades.
     `ignore_moves`      True where a name's move that day counts as 0%.
+    `on_close(i, w)`    only watches: told each close what share of the account each
+                        name will be the next day, waiting trades included.
     """
     costs = costs or ParticipationCost()
     idx, names = close.index, list(close.columns)
@@ -220,7 +223,7 @@ def simulate(close: pd.DataFrame, open_: pd.DataFrame, ret: pd.DataFrame, decide
     cash = equity = 1.0
     pending: dict | None = None         # target weights still waiting to trade
     retrying = False                    # today only finishes an earlier trade day
-    eq_curve, ret_curve = [], []
+    eq_curve, ret_curve, cost_curve = [], [], []
     turnover = costs_total = delist_pnl = borrow_total = interest_total = 0.0
     delist_hits = n_rebalances = postponed = given_up = 0
     no_price = np.zeros(len(names), dtype=int)      # days in a row without one, so far
@@ -247,7 +250,7 @@ def simulate(close: pd.DataFrame, open_: pd.DataFrame, ret: pd.DataFrame, decide
         costs_total += cost
 
     for i, date in enumerate(idx):
-        before = equity
+        before, costs_before = equity, costs_total
         deaths_today = died_on.get(date, {})
 
         # ---- the night: interest on cash, the fee on shorts ------------------
@@ -328,6 +331,7 @@ def simulate(close: pd.DataFrame, open_: pd.DataFrame, ret: pd.DataFrame, decide
         equity = cash + sum(held.values())
         eq_curve.append(equity)
         ret_curve.append(equity / before - 1.0 if before else 0.0)
+        cost_curve.append(costs_total - costs_before)
 
         # ---- decide at the close; it trades at the next open -----------------
         if i + 1 < len(idx):
@@ -336,11 +340,18 @@ def simulate(close: pd.DataFrame, open_: pd.DataFrame, ret: pd.DataFrame, decide
                 pending = {t: 0.0 for t in held} | {t: float(w) for t, w in target.items()}
                 retrying = False
 
+        # ---- show what the account goes into the next day with ---------------
+        if on_close is not None:
+            weights = {t: v / equity for t, v in held.items()} if equity else {}
+            weights |= pending or {}            # trades waiting for the next open
+            on_close(i, {t: w for t, w in weights.items() if w})
+
     return PortfolioResult(
         equity=pd.Series(eq_curve, index=idx), returns=pd.Series(ret_curve, index=idx),
         turnover=turnover, costs_paid=costs_total, delist_hits=delist_hits,
         delist_pnl=delist_pnl, n_rebalances=n_rebalances, borrow_paid=borrow_total,
-        interest_earned=interest_total, postponed=postponed, given_up=given_up)
+        interest_earned=interest_total, postponed=postponed, given_up=given_up,
+        daily_costs=pd.Series(cost_curve, index=idx))
 
 
 def _growth(ret: pd.DataFrame, close: pd.DataFrame) -> pd.DataFrame:

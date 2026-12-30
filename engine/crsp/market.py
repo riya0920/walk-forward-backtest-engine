@@ -79,14 +79,17 @@ def build_market(daily: pd.DataFrame, universe: pd.DataFrame, calendar: pd.Datet
         cash_rate=cash_rate.reindex(calendar), spy=spy.reindex(calendar))
 
 
-def load_market(final_exam: bool = False, data_dir: Path = DATA_DIR) -> Market:
+def load_market(final_exam: bool = False, data_dir: Path = DATA_DIR,
+                universe: pd.DataFrame | None = None) -> Market:
+    """`universe`: other monthly lists to use instead of the saved ones."""
     every = years_in_window()
     store = store_path(every, data_dir)
     years = every if final_exam else [y for y in every if y <= settings.LAST_OPEN_YEAR]
     whole = stored_calendar(store, every)
     calendar = whole[whole.year <= years[-1]]
-    universe = pd.concat([pd.read_parquet(store / "universe" / f"universe_{y}.parquet")
-                          for y in years], ignore_index=True)
+    if universe is None:
+        universe = pd.concat([pd.read_parquet(store / "universe" / f"universe_{y}.parquet")
+                              for y in years], ignore_index=True)
     ids = np.union1d(universe["permno"].unique(), [SPY])
     daily = load_clean(store, years, columns=["permno", DATE, *COLUMNS], permnos=ids)
     is_spy = daily["permno"].eq(SPY)

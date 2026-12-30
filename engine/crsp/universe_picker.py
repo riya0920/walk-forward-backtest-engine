@@ -103,10 +103,11 @@ def build_universe(data: pd.DataFrame, months=None,
     return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=OUT_COLS)
 
 
-def build_universe_from_store(store: Path, years,
-                              size: int = settings.UNIVERSE_SIZE) -> pd.DataFrame:
+def build_universe_from_store(store: Path, years, size: int = settings.UNIVERSE_SIZE,
+                              permnos=None) -> pd.DataFrame:
     """The same lists from data cleaned by store.py. Only month-end days are ever
-    used, so only those are read, one year (and the December before) at a time."""
+    used, so only those are read, one year (and the December before) at a time.
+    `permnos`: choose from these stocks only (run_crsp_survivors.py)."""
     years = sorted(set(years))
     calendar = stored_calendar(store, years)
     month_ends = calendar.to_series().groupby(calendar.to_period("M")).max()
@@ -116,7 +117,7 @@ def build_universe_from_store(store: Path, years,
         if not months:
             continue
         days = [month_ends[m - 1] for m in months]
-        data = load_clean(store, sorted({d.year for d in days}), columns=NEEDED, dates=days)
+        data = load_clean(store, sorted({d.year for d in days}), columns=NEEDED, dates=days, permnos=permnos)
         out.append(build_universe(data, months, size))
     return pd.concat(out, ignore_index=True) if out else pd.DataFrame(columns=OUT_COLS)
 
