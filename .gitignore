@@ -9,6 +9,15 @@ data/
 warehouse.db
 drift.db
 
+# LICENSED DATA -- CRSP via WRDS. Never commit any of it. engine/crsp/ writes
+# only under data/crsp/, but every parquet and csv anywhere is ignored too, in
+# case a file is ever written somewhere else.
+data/
+data/crsp/
+*.parquet
+*.parquet.tmp
+*.csv
+
 # Python
 __pycache__/
 *.py[cod]
