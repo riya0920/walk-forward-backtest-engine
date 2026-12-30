@@ -35,3 +35,34 @@ Smaller points that were filled in while building:
 - The latest stocks are those held at the close of 31 December 2025. In a replay they are
   bought at the start and kept to the end, with no trades, costs or interest.
 - Whatever comes out is reported. Nothing here is changed after seeing the results.
+
+# Second version: adjusted for recent weeks
+
+Written on 2026-12-30, after the results of the first version were seen
+(`docs/CRSP_RISK.md`). The first version was too low, mostly after rough weeks. The first
+version and its results stay as they are. This one is a new idea, so it is tested only
+on days nobody has looked at yet.
+
+| Question | Choice |
+|---|---|
+| How is it fixed? | Keep the 2 years, and adjust for how rough recent days were |
+| Which days count as recent? | The newest count most: each day has 94% of the weight of the day after it |
+| Trading costs? | Left out of both sides: the estimate, and the result it is compared with |
+| Which years test it? | Only 2026 and later. It is not run on 2005 to 2025 |
+
+94% is the number JPMorgan's RiskMetrics made well known. It was not chosen by trying
+values on this data.
+
+What follows from those answers:
+
+- Today's stocks are put through the past 500 days, as before. The usual size of a day is
+  the square root of the average squared result. The recent size is the same with the 94%
+  weights. The estimate is multiplied by recent size / usual size, and so is the expected
+  shortfall.
+- The result it is compared with has that day's trading costs added back. The borrowing fee
+  and interest stay in: they are very small on a single day.
+- The two tests and the 5% line are the same as for the first version, which is run on the
+  same 2026 days for comparison.
+- One year has only 2 or 3 days past the 99% line even when an estimate is right. So a
+  2026 result is called early, whatever it is.
+- The code stops if it is asked for a day before 2026.

@@ -116,3 +116,59 @@ def test_the_whole_report_runs_on_a_made_up_market(tmp_path, monkeypatch):
     assert "nan" not in text and days.notna().all().all() and (days["es_99%"] >= days["var_99%"]).all()
     # made-up moves have no crashes or clusters, so the 95% line should hold up
     assert 0.02 < (-days["result"] > days["var_95%"]).mean() < 0.09
+
+
+# ---- the second version: adjusted for recent weeks ----------------------------------
+
+def adjusted(moves, today, for_day, weight=0.94, days=100):
+    return tr.adjusted(moves, moves["A"] * 0, {"A": 1.0}, today, for_day, days, [0.95], weight, "2026-01-01")
+
+
+def calm_then(size, last=30, days=100):
+    """Days of 1% up and down, then `last` days of `size`, ending on 2026-01-30."""
+    move = np.where(np.arange(days) < days - last, 0.01, size) * np.where(np.arange(days) % 2, 1, -1)
+    return pd.DataFrame({"A": move}, index=pd.bdate_range(end="2026-01-30", periods=days))
+
+
+def test_roughness_by_hand():
+    assert tr.roughness(np.array([0.01, -0.01, 0.01]), 0.94) == pytest.approx(1.0)
+    # weights 0.25, 0.5, 1: (0.25 + 0.5 + 4) / 1.75 against (1 + 1 + 4) / 3
+    assert tr.roughness(np.array([1.0, 1.0, 2.0]), 0.5) == pytest.approx(np.sqrt((4.75 / 1.75) / 2))
+    assert tr.roughness(np.zeros(5), 0.94) == 1.0
+
+
+def test_the_number_goes_up_after_rough_days_and_down_after_calm_ones():
+    today, tomorrow = pd.Timestamp("2026-01-30"), pd.Timestamp("2026-02-02")
+    for size, higher in ((0.03, True), (0.002, False)):
+        moves = calm_then(size)
+        plain = tr.estimate(moves, moves["A"] * 0, {"A": 1.0}, today, 100, [0.95])
+        new = adjusted(moves, today, tomorrow)
+        assert (new["var_95%"] > plain["var_95%"]) == higher
+        assert new["var_95%"] == pytest.approx(plain["var_95%"] * new["roughness"])
+        assert new["es_95%"] == pytest.approx(plain["es_95%"] * new["roughness"])
+
+
+def test_it_refuses_a_day_before_2026_and_never_sees_a_later_day():
+    moves = calm_then(0.03, days=140)
+    with pytest.raises(ValueError, match="only be used from"):
+        adjusted(moves, moves.index[110], pd.Timestamp("2025-12-31"))
+    today, tomorrow = moves.index[-10], moves.index[-9]
+    before = adjusted(moves, today, tomorrow)
+    moves.iloc[-9:] = -0.9
+    assert adjusted(moves, today, tomorrow) == before
+    with pytest.raises(ValueError, match="later day"):
+        adjusted(moves, today, today)
+
+
+def test_costs_added_back_give_the_same_days_as_an_account_that_pays_none(monkeypatch):
+    from engine.crsp import settings
+    from engine.portfolio import ParticipationCost
+    monkeypatch.setattr(settings, "FIRST_TRADE_MONTH", "2002-01")
+    m = make(end="2002-06-28")
+    run = lambda: wf.trade(m, Past(m), lambda month: Momentum(3, names=5), "2002-01")
+    paid = run()
+    monkeypatch.setattr(ParticipationCost, "cost_bps", lambda *a, **k: 0.0)
+    free = run()
+    assert paid.daily_costs.sum() == pytest.approx(paid.costs_paid) and paid.costs_paid > 0
+    assert (paid.daily_costs > 0).sum() == paid.n_rebalances
+    pd.testing.assert_series_equal(tr.before_costs(paid.returns, paid.daily_costs), free.returns, atol=1e-12)

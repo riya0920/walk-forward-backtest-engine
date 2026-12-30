@@ -2,6 +2,7 @@
 
   estimate()   VaR and expected shortfall by historical simulation: the holdings of
                today, put through each of the past days.
+  adjusted()   The same, made larger or smaller by how rough recent days were.
   held_up()    Were there about as many days past the line as there should be, and
                did they come in clusters? (Kupiec 1995, Christoffersen 1998)
   replay()     Today's holdings bought at the start of a past period and kept.
@@ -39,10 +40,10 @@ def tail(results: np.ndarray, level: float) -> tuple[float, float]:
     return float(losses[k - 1]), float(losses[:k].mean())
 
 
-def estimate(moves: pd.DataFrame, market: pd.Series, weights: dict, today, days: int,
-             levels) -> dict:
-    """At the close of `today`, for the next day. Uses the `days` days up to and
-    including `today`, nothing later."""
+def past_results(moves: pd.DataFrame, market: pd.Series, weights: dict, today,
+                 days: int) -> tuple[np.ndarray, float]:
+    """What today's holdings would have made on each of the `days` days up to and
+    including `today`, and how much of that is filled with the market's moves."""
     end = moves.index.get_loc(today) + 1
     if end < days:
         raise ValueError(f"only {end} past days, {days} needed")
@@ -51,10 +52,50 @@ def estimate(moves: pd.DataFrame, market: pd.Series, weights: dict, today, days:
     w = np.array([weights[t] for t in names], float)
     results = past.to_numpy() @ w if names else np.zeros(days)
     size = np.abs(w).sum()
-    out = {"filled": float((gaps.to_numpy() * np.abs(w)).sum() / (days * size)) if size else 0.0}
+    return results, float((gaps.to_numpy() * np.abs(w)).sum() / (days * size)) if size else 0.0
+
+
+def estimate(moves: pd.DataFrame, market: pd.Series, weights: dict, today, days: int,
+             levels) -> dict:
+    """At the close of `today`, for the next day. Nothing later is used."""
+    results, filled = past_results(moves, market, weights, today, days)
+    out = {"filled": filled}
     for level in levels:
         out[f"var_{level:.0%}"], out[f"es_{level:.0%}"] = tail(results, level)
     return out
+
+
+def roughness(results: np.ndarray, weight: float) -> float:
+    """The size of recent days over the usual size. 2.0: recent days were twice as
+    rough. `results` run from oldest to newest; each counts `weight` times the next."""
+    squares = np.asarray(results, float) ** 2
+    usual = squares.mean()
+    if usual == 0:
+        return 1.0
+    w = weight ** np.arange(len(squares) - 1, -1, -1)
+    return float(np.sqrt((w @ squares) / w.sum() / usual))
+
+
+def adjusted(moves: pd.DataFrame, market: pd.Series, weights: dict, today, for_day, days: int,
+             levels, recent_weight: float, first_day) -> dict:
+    """The second version in docs/RISK_PLAN.md, for `for_day`, the trading day after
+    `today`. Stops on any day before `first_day`: those years gave us the idea."""
+    if pd.Timestamp(for_day) < pd.Timestamp(first_day):
+        raise ValueError(f"the adjusted estimate may only be used from {first_day}, not for {for_day}")
+    if pd.Timestamp(for_day) <= pd.Timestamp(today):
+        raise ValueError("an estimate is for a later day than the one it is made on")
+    results, filled = past_results(moves, market, weights, today, days)
+    rough = roughness(results, recent_weight)
+    out = {"filled": filled, "roughness": rough}
+    for level in levels:
+        var, es = tail(results, level)
+        out[f"var_{level:.0%}"], out[f"es_{level:.0%}"] = var * rough, es * rough
+    return out
+
+
+def before_costs(returns: pd.Series, costs: pd.Series) -> pd.Series:
+    """Daily returns with that day's trading costs added back."""
+    return (1.0 + returns) / (1.0 - costs) - 1.0
 
 
 def held_up(result: pd.Series, var: pd.Series, es: pd.Series, level: float) -> dict:
