@@ -1,149 +1,137 @@
 # Walk-Forward Backtesting Engine
 
-This project tests two trading strategies on 26 years of real US stock data and
-asks one question: **do they beat simply buying the S&P 500, or is it luck?**
+A backtesting engine in Python that I used to test two well-known trading
+strategies on real US stock data from 2000 to 2025. I wanted to know if either
+one beats just buying the S&P 500, and if it does, whether that could simply be
+luck.
 
-**The answer: no skill found.** Momentum made more money than the S&P 500 in the
-final test, but luck does that well 40% of the time. Mean reversion only matched
-Treasury bills.
+Short answer: I didn't find any skill. Momentum finished ahead of the S&P 500 in
+the final test, but chance does that well 40% of the time. Mean reversion made
+about the same as Treasury bills.
 
 ## Results
 
-Each strategy starts with a pretend $10 million. All results are after trading
-costs, and only count months that were not used to choose the version.
+Every strategy starts with a pretend $10 million and pays trading costs. I kept
+2018 to 2025 closed until the rules were final, then ran those years once:
 
-**Final exam: January 2018 to December 2025.** These years stayed closed until
-the rules were final, then were opened once.
-
-| | $10 million became | Per year | Sharpe | Worst fall |
+| 2018 to 2025 | $10m became | Per year | Sharpe | Worst fall |
 |---|---:|---:|---:|---:|
 | Momentum | $32.4m | 15.9% | 0.59 | -37% |
-| S&P 500, buy and hold | $28.9m | 14.2% | 0.65 | -34% |
+| S&P 500 | $28.9m | 14.2% | 0.65 | -34% |
 | Mean reversion | $12.2m | 2.6% | 0.07 | -24% |
 | Treasury bills | $12.2m | 2.5% | | |
 
-**Before that: March 2005 to December 2017.**
+These are the years I looked at first, while I was still settling the rules:
 
-| | $10 million became | Per year | Sharpe | Worst fall |
+| Mar 2005 to 2017 | $10m became | Per year | Sharpe | Worst fall |
 |---|---:|---:|---:|---:|
 | Momentum | $28.6m | 8.5% | 0.42 | -61% |
-| S&P 500, buy and hold | $28.7m | 8.6% | 0.47 | -55% |
+| S&P 500 | $28.7m | 8.6% | 0.47 | -55% |
 | Mean reversion | $11.6m | 1.2% | 0.05 | -35% |
 | Treasury bills | $11.6m | 1.2% | | |
 
-The Sharpe ratio is the return above Treasury bills compared with the ups and
-downs. Higher is better. The S&P 500 is tracked with the fund SPY, dividends
-included.
+Momentum made more money than the S&P 500 in the second period, but it had a
+lower Sharpe ratio and a slightly bigger worst fall. Most of the difference came
+from 2020, when it gained 47.5% against 18.4%. Over the other seven years
+together it was behind.
 
-## The two strategies
+The S&P 500 here is the SPY fund, with dividends.
 
-Both pick from the 500 largest US companies, listed again every month.
+## The strategies
 
-| | Momentum | Mean reversion |
-|---|---|---|
-| The idea | People react slowly, so good news takes time to reach the price | People overreact, so a price falls too far and then recovers |
-| Buys | The 50 stocks that rose most | The 50 stocks that fell most |
-| Bets against | Nothing | The 50 stocks that rose most |
-| Looks back | 3, 6, 9 or 12 months, skipping the latest month | 5, 10 or 21 trading days |
-| Trades | Monthly | Weekly |
+Both choose from the 500 largest US companies, and that list is remade every
+month.
 
-## How it works
+Momentum buys the 50 stocks that rose the most over the past 3, 6, 9 or 12
+months, leaving out the latest month, and trades once a month. The thinking is
+that people react slowly, so good news takes a while to reach the price.
 
-1. **Get the data.** Daily prices for every US stock from CRSP, 2000 to 2025,
-   including companies that later failed or were bought.
-2. **Clean it.** Missing prices, splits, dividends, big jumps and companies that
-   disappeared. All 12 quality checks pass on 49.9 million rows.
-3. **List the 500 largest companies** each month, using only what was known then.
-4. **Rank them** with each strategy's rule.
-5. **Trade at the next morning's open,** and pay a cost that grows with the size
-   of the trade.
-6. **Walk forward.** Train on 36 months and keep the best 2 versions. Check those
-   on the next 12 months and pick one. Skip a month, then test on the next 2.
-   Move forward 2 months and repeat.
-7. **Compare** with the S&P 500 and Treasury bills, and check for luck.
+Mean reversion is the opposite and works over a shorter time. It buys the 50
+stocks that fell the most over the past 5, 10 or 21 trading days, bets against
+the 50 that rose the most, and trades once a week. The thinking there is that
+people overreact, so prices fall too far and then come back.
 
-## Skill or luck?
+## How the test works
 
-The daily lead over the S&P 500 or Treasury bills is shuffled 5,000 times in a
-world where the strategy has no advantage. Then we count how often chance does as
-well as the real result. Under 5% would suggest skill.
+The engine decides after the market closes and trades at the next morning's
+open, so it never trades on a price it couldn't have known. To check this, I
+replaced every price after a certain date with garbage and ran it again. Nothing
+before that date changed.
 
-| Chance does this well | 2005-2017 | 2018-2025 |
-|---|---:|---:|
-| Momentum against the S&P 500 | 52% | 40% |
-| Mean reversion against the S&P 500 | 92% | 96% |
-| Mean reversion against Treasury bills | 48% | 49% |
+The data comes from CRSP and includes companies that later went bust or were
+bought. Leaving those out would make any strategy look better than it was.
 
-More checks on 2005-2017 agree:
+Each trade has a cost, and it goes up when the trade is large compared with how
+much of that stock normally changes hands. For mean reversion this mattered a
+lot. Costs took 3.8% a year from 2018 to 2025, and before costs it had looked
+much better in the earlier years.
 
-- **Reality Check:** 11 versions were tried. Chance makes the best of them look
-  this good against the S&P 500 77% of the time.
-- **Deflated Sharpe:** the best Sharpe was 0.45, and chance alone would give
-  about 0.45.
-- **Known patterns:** the market, small companies, cheap companies and momentum
-  explain 84% of our momentum's ups and downs. Nothing was left over as profit.
+The lookback (3 months, 6 months and so on) is picked by walking forward. It
+trains on 36 months, checks the best two on the next 12, skips a month, then
+trades the winner for 2 months. Then everything moves up by 2 months and starts
+again. Only those 2-month test periods count in the results.
 
-## Can the numbers be trusted?
+## Was it luck?
 
-- **It does not see the future.** Replacing every price after a chosen date with
-  garbage changes nothing before that date.
-- **It was worked out twice.** Both final exam results, and mean reversion for
-  2005-2017, were rebuilt from the raw files without the engine's code, using the
-  same monthly lists of 500 stocks. They match. `run_crsp_checks.py` repeats this
-  for 2005-2017.
-- **The rules came first.** They were saved in this repo before 2018-2025 was opened.
-- **298 tests** cover the engine, on small made-up tables, so they run without CRSP.
+I took each strategy's daily lead over the S&P 500, removed the average so there
+was no real advantage left, and shuffled the days 5,000 times. Then I counted how
+often the shuffled version did as well as the real one. Below 5% would have been
+interesting. Momentum came out at 52% for 2005 to 2017 and 40% for 2018 to 2025.
+Mean reversion, compared with Treasury bills, was 48% and 49%.
 
-## Limits
+I also ran White's Reality Check on all 11 versions I tried up to 2017 (77%), a
+deflated Sharpe ratio, and a comparison with known patterns like company size and
+value. They all point the same way. The numbers are in
+[docs/CRSP_CHECKS.md](docs/CRSP_CHECKS.md).
 
-- Trading costs are estimates, and the 0.5% a year fee for betting against a
-  stock is an assumption. Taxes are not included.
-- CRSP data is used as downloaded, with any later corrections already in it.
-- Two rules were settled after seeing results up to 2017, but before 2018-2025:
-  when momentum sells a stock that leaves the top 500, and when to give up on a
-  stock that stops trading.
-- 2018-2025 is no longer unseen. A changed strategy needs data from 2026 on.
-- Eight years is too short to tell a small skill from luck.
+## What to keep in mind
 
-## Run it
+Trading costs are estimated, and so is the 0.5% a year for borrowing shares to
+bet against. Taxes aren't included. CRSP sometimes fixes old data later, and I
+used the fixed version.
 
-The tests need no data:
+Two smaller rules were decided after I had seen results up to 2017: selling a
+momentum stock as soon as it leaves the top 500, and giving up on a stock after
+10 days without a price. Both were set before I opened 2018 to 2025.
+
+Those years aren't unseen anymore, so a changed strategy would have to be tested
+on data from 2026 on.
+
+## Running it
+
+The tests use small made-up tables, so you can run them without any data:
 
 ```bash
 pip install -r requirements.txt
 python -m pytest tests -q
 ```
 
-The results need a WRDS account with CRSP. **CRSP data is licensed, so none of it
-is in this repo.** Use Python 3.12 and a saved WRDS login:
+For the real results you need a WRDS account with CRSP access, a saved login, and
+Python 3.12. The data is licensed, so it isn't in this repo.
 
 ```bash
 pip install -r requirements.txt -r requirements-crsp.txt
-python -m engine.crsp.loader --all     # download the stock data
-python -m engine.crsp.tbill            # download the Treasury bill rate
-python -m engine.crsp.factors          # download the known patterns
-python run_crsp_quality.py --all       # clean it and check it
-python run_crsp_backtest.py            # results for 2005-2017
-python run_crsp_checks.py              # skill or luck, 2005-2017
+python -m engine.crsp.loader --all
+python -m engine.crsp.tbill
+python -m engine.crsp.factors
+python run_crsp_quality.py --all
+python run_crsp_backtest.py
+python run_crsp_checks.py
 ```
 
-The final exam (`run_crsp_backtest.py --final-exam`) refuses to run again once its
-result file exists.
+The last two write the 2005 to 2017 results and the luck checks.
 
-## Where things are
+## Files
 
-| | |
-|---|---|
-| [docs/CRSP_BACKTEST_PLAN.md](docs/CRSP_BACKTEST_PLAN.md) | Every decision, and why |
-| [docs/CRSP_FINAL_EXAM.md](docs/CRSP_FINAL_EXAM.md) | Full results, 2018-2025 |
-| [docs/CRSP_RESULTS.md](docs/CRSP_RESULTS.md) | Full results, 2005-2017 |
-| [docs/CRSP_CHECKS.md](docs/CRSP_CHECKS.md) | Skill or luck, 2005-2017 |
-| [docs/DATA_QUALITY_ALL.md](docs/DATA_QUALITY_ALL.md) | The data quality report |
-| [docs/BIAS_AUDIT.md](docs/BIAS_AUDIT.md) | Ways a backtest can fool you, and what guards against each |
-| `engine/crsp/` | Download, clean and check the CRSP data |
-| `engine/cross_section.py` | The two strategies |
-| `engine/portfolio.py` | The account: trades, costs, fees and interest |
-| `engine/walkforward.py` | The walk-forward |
+The two strategies are in `engine/cross_section.py`, the account is in
+`engine/portfolio.py`, and the walk-forward is in `engine/walkforward.py`.
+Everything that downloads and cleans CRSP is in `engine/crsp/`.
 
-The other `run_*.py` scripts are earlier experiments on made-up prices or a few
+Every decision and the reason for it is in
+[docs/CRSP_BACKTEST_PLAN.md](docs/CRSP_BACKTEST_PLAN.md). Full results are in
+[docs/CRSP_FINAL_EXAM.md](docs/CRSP_FINAL_EXAM.md) and
+[docs/CRSP_RESULTS.md](docs/CRSP_RESULTS.md), and the data checks are in
+[docs/DATA_QUALITY_ALL.md](docs/DATA_QUALITY_ALL.md).
+
+The other `run_*.py` scripts are older experiments on made-up prices or a few
 stocks from Yahoo Finance.
