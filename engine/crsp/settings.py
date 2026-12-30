@@ -59,3 +59,9 @@ VOLUME_WINDOW_DAYS = 60
 FIRST_TRADE_MONTH = "2001-02"            # 12-month momentum needs a year of prices first
 TRAIN_MONTHS, VALIDATE_MONTHS, SKIP_MONTHS, TEST_MONTHS = 36, 12, 1, 2
 FINALISTS = 2                            # versions that go from training to validation
+
+# ---- risk report (docs/RISK_PLAN.md) -----------------------------------------
+VAR_WINDOW_DAYS = 500                    # past days today's stocks are put through: 2 years
+VAR_LEVELS = (0.95, 0.99)
+VAR_TEST_LINE = 0.05                     # a test result under this means the estimate failed
+REPLAYS = {"2008": ("2008-01-01", "2008-12-31"), "March 2020": ("2020-03-01", "2020-03-31")}

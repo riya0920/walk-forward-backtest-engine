@@ -170,7 +170,7 @@ def simulate(close: pd.DataFrame, open_: pd.DataFrame, ret: pd.DataFrame, decide
              volume_usd: pd.DataFrame | None = None, cash_rate: pd.Series | None = None,
              borrow_annual: float = 0.0, postpone_missing: bool = False,
              give_up_after: int | None = None,
-             ignore_moves: pd.DataFrame | None = None) -> PortfolioResult:
+             ignore_moves: pd.DataFrame | None = None, on_close=None) -> PortfolioResult:
     """The day-by-day account. All frames are dates x names.
 
     `decide(i, held) -> {name: weight} or None`, called at the close of day i with
@@ -189,6 +189,8 @@ def simulate(close: pd.DataFrame, open_: pd.DataFrame, ret: pd.DataFrame, decide
                         trading cost. The same count as `frozen` in
                         engine/crsp/missing.py. None: it is held until it trades.
     `ignore_moves`      True where a name's move that day counts as 0%.
+    `on_close(i, w)`    only watches: told each close what share of the account each
+                        name will be the next day, waiting trades included.
     """
     costs = costs or ParticipationCost()
     idx, names = close.index, list(close.columns)
@@ -335,6 +337,12 @@ def simulate(close: pd.DataFrame, open_: pd.DataFrame, ret: pd.DataFrame, decide
             if target is not None:              # a newer decision replaces a waiting one
                 pending = {t: 0.0 for t in held} | {t: float(w) for t, w in target.items()}
                 retrying = False
+
+        # ---- show what the account goes into the next day with ---------------
+        if on_close is not None:
+            weights = {t: v / equity for t, v in held.items()} if equity else {}
+            weights |= pending or {}            # trades waiting for the next open
+            on_close(i, {t: w for t, w in weights.items() if w})
 
     return PortfolioResult(
         equity=pd.Series(eq_curve, index=idx), returns=pd.Series(ret_curve, index=idx),
