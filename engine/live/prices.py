@@ -90,7 +90,7 @@ def follow(symbols, changes: pd.DataFrame | None, start) -> pd.DataFrame:
                 rows.append((asked, now, since, pd.Timestamp.max.normalize()))
                 break
             day, new = later[0]
-            rows.append((asked, now, since, day - pd.Timedelta(days=1)))
+            rows.append((asked, now, since, day - pd.Timedelta(1, "D")))
             now, since = new, day
     return pd.DataFrame(rows, columns=["asked", "symbol", "first", "last"])
 
@@ -110,6 +110,12 @@ def _by_day(events: dict, kind: str, history: pd.DataFrame) -> pd.DataFrame:
     out = out.merge(history, on="symbol")
     out = out[(out["date"] >= out["first"]) & (out["date"] <= out["last"])]
     return out[["asked", "date", "value", "special"]]
+
+
+def splits_of(events: dict, history: pd.DataFrame) -> pd.DataFrame:
+    """asked, date, value: how many shares one share became, all kinds of split together."""
+    out = pd.concat([_by_day(events, kind, history) for kind in SPLITS])
+    return out.groupby(["asked", "date"], as_index=False)["value"].prod()
 
 
 def doubled_dividends(events: dict, history: pd.DataFrame) -> pd.DataFrame:
@@ -148,8 +154,7 @@ def daily_returns(raw: pd.DataFrame, adjusted: pd.DataFrame, events: dict,
     out["ret_alpaca"] = out["_adjusted"] / by["_adjusted"].shift() - 1
 
     double = doubled_dividends(events, history)
-    split = pd.concat([_by_day(events, k, history) for k in SPLITS])
-    split = split.groupby(["asked", "date"], as_index=False)["value"].prod()
+    split = splits_of(events, history)
     out = (out.merge(double.rename(columns={"asked": "symbol"}), on=["symbol", "date"], how="left")
            .merge(split.rename(columns={"asked": "symbol"}), on=["symbol", "date"], how="left"))
     before = out.groupby("symbol")["close"].shift()

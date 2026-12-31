@@ -98,6 +98,20 @@ Added while building the price step:
 - Yahoo is used to check a stock only if it agrees with Alpaca, within 0.1%, on at least 90%
   of the days. Yahoo may have given an old symbol to another company.
 
+Added while building the top-500 step, also before any 2026 price was looked at:
+
+- Companies are linked to their SEC number through the CUSIP, an official ID that is in both
+  CRSP and Compustat (WRDS). Names are not used. Four numbers were looked up by hand.
+- A company is new when CRSP did not know its CUSIP or its symbol and it has no price before
+  the year starts. This takes the place of the comparison of names described above, and
+  leaves no unclear cases.
+- Share counts are looked up for the 800 biggest stocks, the 800 most traded, their other
+  share classes, and every new company.
+- A share count more than 100 times bigger or smaller than the last good one is not used. The
+  last good one stays. In 2024 one company reported 81 trillion shares where it meant 81
+  million, and would have come out as the biggest in the country.
+- For a new company, only a count from after it started trading is used.
+
 ## Known limits
 
 - In the practice run on 2025, the daily returns were within 0.1 percentage points of CRSP's
@@ -105,8 +119,14 @@ Added while building the price step:
   dividend counted twice.
 - Three of those four were on the list to check. The fourth was not, because Alpaca and Yahoo
   were both wrong by about the same amount. The check cannot find a day like that.
-- The SEC share counts were within 5% of CRSP's for nearly every company tested, but not for
-  all of them. A company near number 500 could be on one list and not the other.
+- In the practice run on 2025, 495 to 500 of the 500 companies were the same as on CRSP's
+  list each month. The company sizes were within 5% of CRSP's 99% of the time.
+- Most of the others were close to number 500. The bigger ones were new companies. A new
+  company joins our list only after its first report, usually one to three months after it
+  starts trading. CRSP has it at once.
+- After a merger, the new share count also comes only with the next report.
+- A few banks report to a bank regulator and not to the SEC. They have no share count here, so
+  they are left off and named in the output.
 - The rules were written after 2026 had happened. No 2026 prices were looked at, but the news
   that year was not hidden from me.
 

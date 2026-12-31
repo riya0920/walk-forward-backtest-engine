@@ -73,3 +73,10 @@ LIVE_OPEN_UNTIL = "2026-06-30"           # no later day is ever asked for
 SOURCE_GAP = 0.01                        # Alpaca and Yahoo differ by more than this: check the day
 MATCH_TOLERANCE = 0.001                  # a free price and CRSP's are the same if within this fraction ...
 MATCH_SHARE = 0.90                       # ... and it is the same stock if that holds on this share of days
+FIRST_TEMPORARY_NUMBER = 900001          # for a company CRSP has no number for yet
+CANDIDATES = 800                         # share counts are looked up for this many, by last known size
+                                         # and again by dollars traded in the month
+REPORT_LOOKBACK_DAYS = 400               # first report read: this long before the first list
+SHARE_TOLERANCE = 0.05                   # a class on a report is CRSP's stock if its count is this close
+REPORT_MAX_AGE_DAYS = 135                # companies report every quarter: an older count means one is missing
+SHARE_JUMP_LIMIT = 100                   # a count this many times the last one, or less than one part in it, is a typo

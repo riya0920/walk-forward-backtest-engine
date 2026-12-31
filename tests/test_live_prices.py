@@ -28,7 +28,7 @@ def dividends(*rows):
 
 def test_a_locked_day_is_never_asked_for(monkeypatch):
     monkeypatch.setattr(sources, "_get", lambda *a: pytest.fail("a locked day was asked for"))
-    day_after = pd.Timestamp(settings.LIVE_OPEN_UNTIL) + pd.Timedelta(days=1)
+    day_after = pd.Timestamp(settings.LIVE_OPEN_UNTIL) + pd.Timedelta(1, "D")
     for ask in (lambda: sources.bars(["AAA"], START, day_after, START),
                 lambda: sources.events(START, day_after),
                 lambda: sources.yahoo_returns(["AAA"], START, day_after)):

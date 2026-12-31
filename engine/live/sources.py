@@ -129,7 +129,7 @@ def events(start, end, kinds=("cash_dividend", "stock_dividend", "forward_split"
 def yahoo_returns(symbols, start, end) -> pd.DataFrame:
     """Daily returns from Yahoo, dividends and splits included: symbol, date, ret.
     Yahoo knows a company only by today's symbol, and drops many that have left."""
-    stop = pd.Timestamp(check_open(end)) + pd.Timedelta(days=1)     # Yahoo leaves out the last day
+    stop = pd.Timestamp(check_open(end)) + pd.Timedelta(1, "D")     # Yahoo leaves out the last day
     import logging
     import yfinance as yf
     logging.getLogger("yfinance").setLevel(logging.CRITICAL)    # it prints every miss
