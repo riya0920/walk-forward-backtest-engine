@@ -112,6 +112,15 @@ Added while building the top-500 step, also before any 2026 price was looked at:
   million, and would have come out as the biggest in the country.
 - For a new company, only a count from after it started trading is used.
 
+Added while building the strategy step, also before any 2026 price was looked at:
+
+- When a company is bought with shares, they are valued at the buyer's closing price on the
+  next trading day, the day the shareholder is paid. For all nine companies on the 2025 lists
+  that were bought, this gave the same return as CRSP.
+- If a stock's prices stop and there is no record of a buyout or a removal, nothing is
+  guessed. The earlier rule is used: after 10 trading days in a row with no price, the holding
+  is closed at its last price. The company is named in the output.
+
 ## Known limits
 
 - In the practice run on 2025, the daily returns were within 0.1 percentage points of CRSP's
@@ -125,6 +134,11 @@ Added while building the top-500 step, also before any 2026 price was looked at:
   company joins our list only after its first report, usually one to three months after it
   starts trading. CRSP has it at once.
 - After a merger, the new share count also comes only with the next report.
+- Both strategies were run on 2025 twice, with the free data and with CRSP's, starting with
+  $10 million each. Momentum ended at $12.4 million both times. Mean reversion ended at $9.7
+  million with the free data and $9.6 million with CRSP's. The walk-forward picked the same
+  versions in every window. 2025 had been opened before, so this tests the data, not the
+  strategies.
 - A few banks report to a bank regulator and not to the SEC. They have no share count here, so
   they are left off and named in the output.
 - The rules were written after 2026 had happened. No 2026 prices were looked at, but the news

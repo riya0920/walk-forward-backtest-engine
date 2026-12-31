@@ -80,3 +80,4 @@ REPORT_LOOKBACK_DAYS = 400               # first report read: this long before t
 SHARE_TOLERANCE = 0.05                   # a class on a report is CRSP's stock if its count is this close
 REPORT_MAX_AGE_DAYS = 135                # companies report every quarter: an older count means one is missing
 SHARE_JUMP_LIMIT = 100                   # a count this many times the last one, or less than one part in it, is a typo
+DEAL_WINDOW_DAYS = 30                    # a buyout or removal is looked for this long after the last price

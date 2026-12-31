@@ -9,7 +9,10 @@ run knows only what CRSP had on 31 December 2025. It is then compared with CRSP'
 
   1. prices    Alpaca, for every stock CRSP knew and every company new since
   2. lists     price times the share count from the latest SEC report filed by that day
-  3. checking  against Yahoo, for the stocks on a list
+  3. leaving   which companies were bought or removed, and what a shareholder got
+  4. checking  against Yahoo, for the stocks on a list
+
+Then run_live_backtest.py runs both strategies on it.
 
 Needs the CRSP data, a WRDS login, the Alpaca keys and SEC_CONTACT_EMAIL. Everything is
 written under data/live/, which git ignores. The days to check are in
@@ -32,7 +35,7 @@ from engine.crsp import codes, settings
 from engine.crsp.loader import DATA_DIR, connect, years_in_window
 from engine.crsp.store import load_clean, store_path
 from engine.crsp.universe_picker import NEEDED, build_universe
-from engine.live import ids, lists, prices as lp, sec, sources
+from engine.live import ids, lists, market, prices as lp, sec, sources
 
 LIVE_DIR = DATA_DIR.parent / "live"
 STORE = store_path(years_in_window())
@@ -155,7 +158,7 @@ def main(argv=None) -> int:
             db.close()
     crsp_ids, company = get("ids", asof, tables)
     early = pd.Timestamp(asof) - pd.Timedelta(settings.REPORT_LOOKBACK_DAYS + 60, "D")
-    events = get("events", (early, end), lambda: sources.events(early.date(), end))
+    events = get("events", (early, end, sources.KINDS), lambda: sources.events(early.date(), end))
     old = [*match["symbol"], SPY]
     history = lp.follow(old, events.get("name_changes"), asof)
     newest = history.drop_duplicates("asked", keep="last").set_index("asked")["symbol"]
@@ -236,12 +239,32 @@ def main(argv=None) -> int:
     none[["permno", "symbol"]].to_csv(folder / "no_share_count.csv", index=False)
     say(f"{len(made)} lists made; no share count for {len(none)} older stocks: {', '.join(none['symbol'])}")
 
-    # 3. checking
+    # 3. leaving
     mine = table[table["permno"].isin(ours["permno"])]
+    closes = table.set_index(["symbol", "date"])["close"]
+
+    def buyer_close(symbol, date):
+        if not isinstance(symbol, str):
+            return None
+        asked = history[(history["symbol"] == symbol) & (history["first"] <= date) & (history["last"] >= date)]["asked"]
+        for s in asked:
+            if (s, date) in closes.index:
+                return float(closes[s, date])
+        other = sources.bars([symbol], date.date(), date.date(), date.date())      # a buyer not in our stocks
+        return float(other["close"].iloc[0]) if len(other) else None
+
+    gone = market.leavers(mine, days, events, history, buyer_close)
+    save(folder / "leavers.pkl", gone)
+    gone.to_csv(folder / "leavers.csv", index=False)
+    say(f"{len(gone)} stocks that were on a list left the market: "
+        + ", ".join(f"{r.symbol} {r.kind}" + (f" {r.return_used:+.2%}" if pd.notna(r.return_used) else "")
+                    for r in gone.itertuples()))
+
+    # 4. checking
     span = mine.groupby("symbol")["date"].agg(["min", "max", "size"])
     due = sum(int(((days >= lo) & (days <= hi)).sum()) for lo, hi in zip(span["min"], span["max"]))
     say(f"{mine['permno'].nunique()} stocks were on a list: {due - int(span['size'].sum())} days with no price "
-        f"between a stock's first and last day; {int((span['max'] < days.max()).sum())} stopped trading before the end")
+        f"between a stock's first and last day")
     newest = history.drop_duplicates("asked", keep="last").set_index("asked")["symbol"]
     now = {newest[s]: s for s in mine["symbol"].unique()}                  # Yahoo knows only the newest symbol
     yahoo = get("yahoo", (sorted(now), asof, end), lambda: sources.yahoo_returns(now, asof, end))
@@ -264,6 +287,9 @@ def main(argv=None) -> int:
     print(f"on a CRSP list but not matched to a symbol: {stocks.loc[lost.index, 'permno'].isin(crsp['permno']).sum()}")
     for text in prices_against_crsp(table, a.year, set(crsp["permno"]) & set(match["permno"])):
         print(text)
+    theirs = pd.read_parquet(DATA_DIR / f"delist/delist_{a.year}.parquet").set_index("permno")["delret"]
+    print("returns on leaving, ours and CRSP's: " + ", ".join(
+        f"{r.symbol} {r.return_used or 0:+.2%} {float(theirs.get(r.permno, float('nan'))):+.2%}" for r in gone.itertuples()))
     for text in lists_against_crsp(ours, crsp, ids.crsp_numbers(new, company, crsp_ids), names):
         print(text)
     return 0

@@ -115,9 +115,13 @@ def bars(symbols, start, end, asof, adjusted: bool = False) -> pd.DataFrame:
     return out
 
 
-def events(start, end, kinds=("cash_dividend", "stock_dividend", "forward_split",
-                              "reverse_split", "name_change")) -> dict[str, pd.DataFrame]:
-    """Alpaca's list of dividends, splits and symbol changes: one table per kind."""
+KINDS = ("cash_dividend", "stock_dividend", "forward_split", "reverse_split", "name_change",
+         "cash_merger", "stock_merger", "stock_and_cash_merger", "worthless_removal")
+
+
+def events(start, end, kinds=KINDS) -> dict[str, pd.DataFrame]:
+    """Alpaca's list of dividends, splits, symbol changes, buyouts and removals: one
+    table per kind."""
     query = dict(types=",".join(kinds), start=str(start), end=check_open(end), limit=1000)
     found: dict[str, list] = {}
     for page in _pages(EVENTS_URL, query):
