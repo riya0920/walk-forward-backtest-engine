@@ -101,10 +101,11 @@ def as_crsp_rows(prices: pd.DataFrame, gone: pd.DataFrame, before: pd.DataFrame)
 
 
 def join(prices: pd.DataFrame, gone: pd.DataFrame, lists: pd.DataFrame, spy: pd.DataFrame,
-         store, first_day) -> Market:
+         store, first_day, tbill_dir) -> Market:
     """The whole market: CRSP before `first_day`, free data from it on.
 
-    `lists`: this year's monthly lists. `spy`: date, open, close, ret."""
+    `lists`: this year's monthly lists. `spy`: date, open, close, ret. `tbill_dir`: where
+    the Treasury bill rates up to this year were saved (tbill.download)."""
     year = pd.Timestamp(first_day).year
     years = list(range(pd.Timestamp(settings.START_DATE).year, year))
     older = pd.concat([pd.read_parquet(store / "universe" / f"universe_{y}.parquet") for y in years])
@@ -120,4 +121,4 @@ def join(prices: pd.DataFrame, gone: pd.DataFrame, lists: pd.DataFrame, spy: pd.
     calendar = stored_calendar(store, years).append(pd.DatetimeIndex(spy["date"])).sort_values()
     both_spy = pd.concat([past_spy.set_axis(["open", "close", "ret"], axis=1),
                           spy.set_index("date")[["open", "close", "ret"]]])
-    return build_market(daily, universe, calendar, tbill.load(calendar), both_spy)
+    return build_market(daily, universe, calendar, tbill.load(calendar, tbill_dir), both_spy)

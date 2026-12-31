@@ -2,10 +2,12 @@
 
     python run_live.py --year 2025            # practice: CRSP has this year too
     python run_live.py --year 2025 --again    # download again
+    python run_live.py --year 2026 --open     # January to June 2026
 
 The practice run knows only what was known on the last day of 2024, just as the 2026
 run knows only what CRSP had on 31 December 2025. It is then compared with CRSP's own
-2025 data. 2026 cannot be run yet.
+2025 data. 2026 needs --open, because its prices have not been seen before, and it stops
+at settings.LIVE_OPEN_UNTIL.
 
   1. prices    Alpaca, for every stock CRSP knew and every company new since
   2. lists     price times the share count from the latest SEC report filed by that day
@@ -31,7 +33,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from engine.crsp import codes, settings
+from engine.crsp import codes, settings, tbill
 from engine.crsp.loader import DATA_DIR, connect, years_in_window
 from engine.crsp.store import load_clean, store_path
 from engine.crsp.universe_picker import NEEDED, build_universe
@@ -40,6 +42,13 @@ from engine.live import ids, lists, market, prices as lp, sec, sources
 LIVE_DIR = DATA_DIR.parent / "live"
 STORE = store_path(years_in_window())
 SPY = "SPY"
+YEARS = (2025, 2026)
+
+
+def must_be_opened(parser, year: int, opened: bool) -> None:
+    """A year CRSP does not have yet was never seen, so it is not run by accident."""
+    if year > pd.Timestamp(settings.END_DATE).year and not opened:
+        parser.error(f"{year} has not been opened: add --open to do it (docs/LIVE_2026_PLAN.md)")
 
 
 def known_stocks(year: int) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -134,16 +143,18 @@ def lists_against_crsp(ours: pd.DataFrame, crsp: pd.DataFrame, real: pd.Series,
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--year", type=int, required=True, choices=[2025])
+    p.add_argument("--year", type=int, required=True, choices=YEARS)
+    p.add_argument("--open", action="store_true", help="needed for 2026: shows prices nobody has seen")
     p.add_argument("--again", action="store_true", help="download again")
     a = p.parse_args(argv)
+    must_be_opened(p, a.year, a.open)
     t0, folder = time.time(), LIVE_DIR / str(a.year)
     say = lambda text: print(f"[{time.time() - t0:4.0f}s] {text}", flush=True)
     get = lambda name, asked, make: kept(folder / f"{name}.pkl", a.again, asked, make)
 
     # 1. prices
     stocks, close = known_stocks(a.year - 1)
-    first, asof, end = close["date"].min().date(), close["date"].max().date(), f"{a.year}-12-31"
+    first, asof, end = close["date"].min().date(), close["date"].max().date(), min(f"{a.year}-12-31", settings.LIVE_OPEN_UNTIL)
     match = get("symbols", (sorted(stocks["permno"]), asof), lambda: lp.match_symbols(
         stocks, close, lambda s: sources.bars(s, first, asof, asof)[["symbol", "date", "close"]]))
     stocks = stocks.merge(match, on="permno", how="left")
@@ -153,10 +164,11 @@ def main(argv=None) -> int:
     def tables():
         db = connect()
         try:
+            tbill.download(db, folder, end)
             return ids.download(db, str(asof))
         finally:
             db.close()
-    crsp_ids, company = get("ids", asof, tables)
+    crsp_ids, company = get("ids", (asof, end), tables)
     early = pd.Timestamp(asof) - pd.Timedelta(settings.REPORT_LOOKBACK_DAYS + 60, "D")
     events = get("events", (early, end, sources.KINDS), lambda: sources.events(early.date(), end))
     old = [*match["symbol"], SPY]
@@ -200,7 +212,7 @@ def main(argv=None) -> int:
 
     # 2. lists
     wide = table.dropna(subset=["permno"]).astype({"permno": int}).pivot(index="date", columns="permno", values="close")
-    month_ends = days.groupby(days.dt.to_period("M")).max().iloc[:-1]       # the last one is for next year
+    month_ends = days.groupby(days.dt.to_period("M")).max().iloc[:-1]       # the last one is for a month not run
     splits = lp.splits_of(events, history.assign(first=history["first"].where(
         history["asked"].duplicated(), early))).merge(every[["permno", "symbol"]], left_on="asked", right_on="symbol")
     base = stocks.set_index("permno")["shares"]
@@ -280,6 +292,8 @@ def main(argv=None) -> int:
     print("not checked yet" if waiting else "checked", f"({waiting} days waiting)")
     print(checks.drop(columns="permno").to_string(index=False))
 
+    if not (STORE / f"universe/universe_{a.year}.parquet").exists():
+        return 0
     print(f"\nAgainst CRSP's own {a.year} data")
     crsp = pd.read_parquet(STORE / f"universe/universe_{a.year}.parquet")
     names = pd.read_parquet(DATA_DIR / f"names/names_{a.year}.parquet").sort_values("secinfoenddt")

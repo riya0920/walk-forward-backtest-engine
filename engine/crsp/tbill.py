@@ -35,11 +35,11 @@ def tbill_path(data_dir: Path = DATA_DIR) -> Path:
     return Path(data_dir) / "tbill" / "tbill_monthly.parquet"
 
 
-def download(db=None, data_dir: Path = DATA_DIR) -> Path:
+def download(db=None, data_dir: Path = DATA_DIR, end: str = settings.END_DATE) -> Path:
     own = db is None
     db = db or connect()
     try:
-        frame = db.raw_sql(SQL.format(start=settings.START_DATE, end=settings.END_DATE),
+        frame = db.raw_sql(SQL.format(start=settings.START_DATE, end=end),
                            date_cols=["date"])
     finally:
         if own:

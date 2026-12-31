@@ -121,6 +121,17 @@ Added while building the strategy step, also before any 2026 price was looked at
   guessed. The earlier rule is used: after 10 trading days in a row with no price, the holding
   is closed at its last price. The company is named in the output.
 
+Added while connecting the risk estimates, also before any 2026 price was looked at:
+
+- Each risk version is judged on its own kind of result, as `docs/RISK_PLAN.md` says: the
+  first with trading costs in it, the second without. The first is also shown without costs,
+  so the two can be compared on the same results.
+- The results are shown as a total for the six months, not as a yearly rate.
+- The Treasury bill table has a rate for every month up to June 2026. Only that was checked,
+  not the rates themselves.
+- 2026 does not run unless `--open` is added, so it cannot be opened by accident.
+- The order when it is opened: first the data and the list of days to check, then the results.
+
 ## Known limits
 
 - In the practice run on 2025, the daily returns were within 0.1 percentage points of CRSP's
