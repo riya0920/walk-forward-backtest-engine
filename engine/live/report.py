@@ -83,8 +83,10 @@ def page(title: str, runs: dict, spy, bills: pd.Series, cash: pd.Series, risk: d
          lists: pd.DataFrame, new: pd.DataFrame, waiting: int, changed: int, practice: bool) -> str:
     """`runs`: name -> WalkForward. `risk`: name -> risk_days(). `waiting`: days on the check
     list with no answer. `changed`: returns put right by hand."""
-    status = (f"**Not checked yet.** {waiting} days on the check list have no answer." if waiting
-              else f"Checked. {changed} daily returns were put right by hand.")
+    count = lambda n, one, many: f"{n} {one if n == 1 else many}"
+    status = (f"**Not checked yet.** {count(waiting, 'day on the check list has', 'days on the check list have')} no answer."
+              if waiting else f"Checked. {count(changed, 'daily return was', 'daily returns were')} put right by hand.")
+    joined = lists.loc[lists["permno"] >= settings.FIRST_TEMPORARY_NUMBER, "permno"].nunique()
     text = [f"# {title}", "",
             "Written by `run_live_backtest.py`. The rules were fixed first: `docs/LIVE_2026_PLAN.md`. "
             "Free data, summary numbers only.", "", status, ""]
@@ -110,8 +112,8 @@ def page(title: str, runs: dict, spy, bills: pd.Series, cash: pd.Series, risk: d
         text += [f"The second version may only be used from {settings.VAR_RECENT_FIRST_DAY}, so it is not here.", ""]
     text += ["## Companies", "",
              f"{len(lists):,} places on {lists['month'].nunique()} monthly lists went to {lists['permno'].nunique()} "
-             f"companies. {lists.loc[lists['permno'] >= settings.FIRST_TEMPORARY_NUMBER, 'permno'].nunique()} of them "
-             "were new to the market and have a temporary number.", ""]
+             f"companies. "
+             f"{count(joined, 'of them was new to the market and has', 'of them were new to the market and have')} a temporary number.", ""]
     if len(gone):
         how = lambda r: ("no record" if pd.isna(r.return_used) else
                          f"{r.return_used:+.1%}" + ("" if r.terms_found or r.kind != "bought" else " (terms not found)"))

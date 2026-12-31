@@ -70,9 +70,10 @@ def make_page(ran, waiting, practice):
 def test_the_page_says_when_it_is_not_checked_and_that_it_is_early(ran):
     text = make_page(ran, waiting=3, practice=False)
     assert "**Not checked yet.** 3 days" in text and "**early**" in text
-    assert "1 of them were new" in text
+    assert "1 of them was new to the market and has a temporary number" in text
     assert "| AAA | 2005-02-01 | bought | +5.0% |" in text and "+0.0% (terms not found)" in text and "no record" in text
     text = make_page(ran, waiting=0, practice=True)
+    assert "1 day on the check list has no answer" in make_page(ran, waiting=1, practice=False)
     assert "2 daily returns were put right by hand" in text and "practice on a year that was opened before" in text
 
 
