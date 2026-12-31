@@ -54,6 +54,13 @@ def test_the_earlier_rules_are_used_without_terms():
     assert (got["kind"], got["return_used"]) == (lm.REMOVED, settings.MISSING_DELIST_RETURN_DROPPED)
 
 
+def test_a_deal_with_a_part_that_has_no_price_counts_as_not_found():
+    deal = pd.DataFrame({"acquiree_symbol": ["AAA"], "effective_date": [PAID], "cash_rate": [49.0],
+                         "acquiree_rate": [1.0], "acquirer_rate": [1.0], "acquirer_symbol": ["436CVR021"]})
+    got = leave({"stock_and_cash_mergers": deal}).loc["AAA"]
+    assert (got["return_used"], got["terms_found"], got["cash"]) == (settings.MISSING_DELIST_RETURN_MERGED, False, 49.0)
+
+
 def test_nothing_is_guessed_when_no_reason_is_on_record():
     got = leave({"cash_mergers": pd.concat([cash_deal("OTHER"), cash_deal(day=pd.Timestamp("2025-06-01"))])})
     assert got.loc["AAA", "kind"] == lm.UNKNOWN and pd.isna(got.loc["AAA", "return_used"])

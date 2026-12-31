@@ -47,7 +47,8 @@ def leavers(prices: pd.DataFrame, days: pd.DatetimeIndex, events: dict, history:
     `buyer_close(symbol, date)` is the buyer's close that day, or None if unknown.
 
     Cash and shares follow the deal, the shares at the buyer's close on the day of payment.
-    That gives CRSP's own return in every 2025 deal that was tried. Without terms: MISSING_DELIST_RETURN_MERGED for a
+    That gives CRSP's own return in every 2025 deal that was tried. If a part of the
+    payment has no price, the terms count as not found. Without terms: MISSING_DELIST_RETURN_MERGED for a
     company that was bought, MISSING_DELIST_RETURN_DROPPED for one that was removed. If
     neither is on record nothing is booked, and the engine's rule for a holding with no
     price applies: after MAX_GAP_DAYS it is closed at its last price."""

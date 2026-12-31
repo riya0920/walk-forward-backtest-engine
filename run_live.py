@@ -27,6 +27,7 @@ import argparse
 import hashlib
 import os
 import pickle
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -256,8 +257,8 @@ def main(argv=None) -> int:
     closes = table.set_index(["symbol", "date"])["close"]
 
     def buyer_close(symbol, date):
-        if not isinstance(symbol, str):
-            return None
+        if not isinstance(symbol, str) or not re.fullmatch(ids.SYMBOL, symbol):
+            return None                 # not a share: a right to a later payment, for example
         asked = history[(history["symbol"] == symbol) & (history["first"] <= date) & (history["last"] >= date)]["asked"]
         for s in asked:
             if (s, date) in closes.index:
