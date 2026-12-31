@@ -1,0 +1,99 @@
+# Plan: running both strategies on 2026
+
+Written on 2026-12-30, before any 2026 price or result was looked at. The price and
+share count sources were tried out first, on 2025 and earlier dates only.
+
+The CRSP data ends in December 2025. This plan carries the two strategies on from there
+with free data. The strategies do not change. Every rule in `docs/CRSP_BACKTEST_PLAN.md`
+still holds unless this page says otherwise.
+
+## Decisions
+
+| Pipeline step | Question | Choice |
+|---|---|---|
+| 1. Get prices | Where do 2026 prices come from? | Alpaca is the main source. Yahoo is used to double-check it. |
+| 2. Check the data | Alpaca and Yahoo disagree by more than 1% on a day's return | Use Alpaca, keep running, and put the day on a list. I check the list afterwards. If Alpaca was wrong, I enter the right number from the company's announcement and the run is done again. The old number, the new number and the reason are all kept. |
+| 3. Pick the top 500 | Which companies are on the list? | It is made again every month, from new prices and new share counts. |
+| 3. Pick the top 500 | Where do share counts come from? | The companies' own reports to the SEC. If the SEC's quick lookup has no count, the full report is read. |
+| 3. Pick the top 500 | A company that joins the market in 2026 has no CRSP number | Include it, with a temporary number. |
+| 5. Trade | How much money does each strategy start with? | A fresh $10 million each, in January 2026 |
+| 7. Results | Which months are opened? | January to June 2026, for the two strategies and the second risk estimate |
+| 7. Results | What happens to July to December 2026? | Locked. Those months are kept for testing new ideas. |
+| 7. Results | What happens to each new month from January 2027? | It is collected and checked, but its results stay locked until I decide to open them. |
+
+## What follows from those answers
+
+Smaller points that were filled in, written down so nothing is hidden.
+
+**Prices**
+
+- The returns include dividends and splits, as CRSP's do. In the 2025 test Alpaca counted
+  two special dividends twice, so a dividend that is listed twice is counted once.
+- Until the list of disagreements has been checked, the results say "not checked yet".
+- Yahoo has no prices for many companies that have left the market. Those days cannot be
+  double-checked, and the report says how many there were.
+- S&P 500 returns come from SPY, as before, with prices from Alpaca. The Treasury bill
+  rate comes from the same Fama-French table as before. If a month has no rate yet, the
+  run stops.
+
+**The top-500 list**
+
+- The January 2026 list comes from CRSP's data for 31 December 2025. February is the first
+  list made from the free data.
+- A share count is used only if the report was filed on or before the day the list is made.
+  The newest one filed by then is used. If the shares were split after the count was taken,
+  the count is adjusted.
+- The size rule is the same: price times shares, with all of a company's common shares
+  added together. Only ordinary shares of US companies count, and no real estate trusts.
+- Companies that left the market or changed their name during 2026 are looked up by their
+  old name or old SEC number. Without that, only the survivors would be on the list.
+- If no share count can be found for a company, it is left off and put on the list to check.
+
+**New companies**
+
+- Temporary numbers start at 900001. CRSP's highest number in 2025 was 93436, so the two
+  cannot be mixed up. When CRSP's 2026 data is out, the real number is added next to the
+  temporary one.
+- This is the one exception to the rule that every stock is tracked by its CRSP number.
+- Before a company gets a temporary number, its names, tickers and SEC numbers are compared
+  with the companies already in the data. If it is unclear whether it is new, it is left off
+  and put on the list to check.
+- A new company can be bought only once it has enough past prices to be ranked: 5 to 21
+  trading days for mean reversion, and 3 to 12 months for momentum.
+
+**Companies that leave**
+
+- A company bought for cash is closed at the price in the deal. If it was bought with
+  shares, those shares are valued at the buyer's last price. The cash waits until the next
+  trade day, as before.
+- If the terms cannot be found, the earlier rules are used: 0% for a company that was bought
+  and -100% for one that was removed.
+- Every company that leaves is written down with the date, the reason and the return used.
+
+**Results**
+
+- The walk-forward carries on as it was: January-February, March-April and May-June 2026.
+  It picks among the same versions in the same way. Nothing is tuned.
+- Both strategies are compared with the S&P 500, and mean reversion also with Treasury
+  bills, as before.
+- Six months is short, so these results are called early, whatever they are.
+- Both risk estimates are run on the same six months and shown side by side.
+- For locked months, the data check shows only how many problems there were, and the days I
+  have to check. It shows no strategy results.
+- When CRSP's 2026 data is out, the same months are run again on it. Both results are shown,
+  with how close the lists, the returns and the final money were. The first result is kept.
+- Only results go online. The prices and the CRSP data stay on my computer.
+
+## Known limits
+
+- In the 2025 test, Alpaca's daily returns were within 0.1% of CRSP's on 99.7% of the days.
+  The rest were mostly special dividends, spin-offs and wrong share classes.
+- The SEC share counts were within 5% of CRSP's for nearly every company tested, but not for
+  all of them. A company near number 500 could be on one list and not the other.
+- The rules were written after 2026 had happened. No 2026 prices were looked at, but the news
+  that year was not hidden from me.
+
+## Still to decide
+
+- What the dashboard shows, and whether it is public.
+- When the monthly run happens.
