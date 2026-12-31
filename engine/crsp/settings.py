@@ -67,3 +67,9 @@ VAR_RECENT_WEIGHT = 0.94                 # second version: a day's weight, again
 VAR_RECENT_FIRST_DAY = "2026-01-01"      # second version: never run on an earlier day
 VAR_TEST_LINE = 0.05                     # a test result under this means the estimate failed
 REPLAYS = {"2008": ("2008-01-01", "2008-12-31"), "March 2020": ("2020-03-01", "2020-03-31")}
+
+# ---- running on 2026 (docs/LIVE_2026_PLAN.md) --------------------------------
+LIVE_OPEN_UNTIL = "2026-06-30"           # no later day is ever asked for
+SOURCE_GAP = 0.01                        # Alpaca and Yahoo differ by more than this: check the day
+MATCH_TOLERANCE = 0.001                  # a free price and CRSP's are the same if within this fraction ...
+MATCH_SHARE = 0.90                       # ... and it is the same stock if that holds on this share of days

@@ -84,10 +84,27 @@ Smaller points that were filled in, written down so nothing is hidden.
   with how close the lists, the returns and the final money were. The first result is kept.
 - Only results go online. The prices and the CRSP data stay on my computer.
 
+## Changed before any 2026 price was looked at
+
+| Date | What changed | Why |
+|---|---|---|
+| 2026-12-30 | A dividend listed twice is counted once only when both entries are identical, or when a dividend paid in shares is also listed as cash. If the same amount is listed once as a regular and once as a special dividend, Alpaca's number is kept and the day goes on the list to check, unless Yahoo confirms it. | The practice run on 2025 showed that the first rule was wrong for Ford, which really paid both. TransDigm had not, and nothing in the list tells the two apart. |
+
+Added while building the price step:
+
+- Each CRSP stock is matched to its Alpaca symbol by price. The closes must be within 0.1%
+  of CRSP's on at least 90% of the days in the last month CRSP has. This stops a company
+  with several share classes from getting the wrong one.
+- Yahoo is used to check a stock only if it agrees with Alpaca, within 0.1%, on at least 90%
+  of the days. Yahoo may have given an old symbol to another company.
+
 ## Known limits
 
-- In the 2025 test, Alpaca's daily returns were within 0.1% of CRSP's on 99.7% of the days.
-  The rest were mostly special dividends, spin-offs and wrong share classes.
+- In the practice run on 2025, the daily returns were within 0.1 percentage points of CRSP's
+  on 99.99% of the days. Four days were off by more than 1 point: three spin-offs and one
+  dividend counted twice.
+- Three of those four were on the list to check. The fourth was not, because Alpaca and Yahoo
+  were both wrong by about the same amount. The check cannot find a day like that.
 - The SEC share counts were within 5% of CRSP's for nearly every company tested, but not for
   all of them. A company near number 500 could be on one list and not the other.
 - The rules were written after 2026 had happened. No 2026 prices were looked at, but the news
